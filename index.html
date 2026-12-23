@@ -22,11 +22,27 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500
       ;600;700&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
-    <style>
+    
+<style>
   @media (max-width: 768px) {
-    aside { display: none !important; }
+    aside {
+      position: fixed !important;
+      top: 0;
+      bottom: 0;
+      right: 0;
+      z-index: 9999 !important;
+      transform: translateX(100%);
+      transition: transform 0.3s ease;
+    }
+    aside.mobile-open {
+      transform: translateX(0);
+    }
+    #mobile-sidebar-btn {
+      display: flex !important;
+    }
   }
 </style>
+<button id="mobile-sidebar-btn" onclick="document.querySelector('aside').classList.toggle('mobile-open')" style="display:none; position:fixed; bottom:80px; right:12px; z-index:10000; background:#7c3aed; color:white; border:none; border-radius:50%; width:42px; height:42px; align-items:center; justify-content:center; font-size:20px; box-shadow:0 4px 12px rgba(0,0,0,0.4); cursor:pointer;">☰</button>
 
   </head>
   <body class="bg-[#09090b] text-[#f4f4f5] antialiased selection:bg-violet-600/40 selection:text-white">
