@@ -1,0 +1,6 @@
+{
+  "name": "NOVA AI",
+  "description": "Independent AI platform built by Adam Mohamed Ibrahim combining advanced bilingual conversational AI, genuine image generation, identity-preserving photo editing, and installable PWA capabilities.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

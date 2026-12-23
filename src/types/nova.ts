@@ -1,0 +1,129 @@
+export type AppView = 'home' | 'chat' | 'studio' | 'admin';
+export type UILanguage = 'en' | 'ar';
+export type ProviderId = 'gemini';
+
+export type ImageEditOperation =
+  | 'custom'
+  | 'background_replace'
+  | 'background_remove'
+  | 'clothing_edit'
+  | 'lighting_improve'
+  | 'object_remove'
+  | 'restoration'
+  | 'cinematic'
+  | 'artistic'
+  | 'variation';
+
+export interface ProviderModelInfo {
+  id: string;
+  label: string;
+  description: string;
+  tier: 'fast' | 'standard' | 'advanced';
+  supportsThinking: boolean;
+  supportsVision: boolean;
+  defaultThinking?: 'minimal' | 'low' | 'medium' | 'high';
+}
+
+export interface ImageModelInfo {
+  id: string;
+  label: string;
+  description: string;
+  supportsResolution: boolean;
+}
+
+export interface ProviderStatusInfo {
+  id: ProviderId;
+  name: string;
+  configured: boolean;
+  statusLabel: string;
+  models: ProviderModelInfo[];
+  imageModels?: ImageModelInfo[];
+}
+
+export interface PlatformRuntimeSettings {
+  defaultProvider: ProviderId;
+  defaultChatModel: string;
+  defaultImageModel: string;
+  maintenanceMode: boolean;
+  updatedAt: string;
+}
+
+export interface ChatAttachment {
+  name: string;
+  mimeType: string;
+  data: string; // raw base64
+  previewUrl?: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  provider?: ProviderId;
+  model?: string;
+  attachmentNames?: string[];
+  createdAt: number;
+  isError?: boolean;
+}
+
+export interface Conversation {
+  id: string;
+  title: string;
+  provider: ProviderId;
+  model: string;
+  messageCount: number;
+  messages: ChatMessage[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ImageHistoryItem {
+  id: string;
+  localCacheId: string;
+  mode: 'generate' | 'edit';
+  operation: ImageEditOperation;
+  prompt: string;
+  model: string;
+  aspectRatio: string;
+  preserveIdentity: boolean;
+  createdAt: number;
+  resultUrl?: string;
+  originalUrl?: string;
+}
+
+export interface UserProfileRecord {
+  uid: string;
+  displayName: string;
+  email?: string;
+  photoURL?: string;
+  preferredLanguage: UILanguage;
+  role: 'user' | 'admin';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface ServerErrorLog {
+  id: string;
+  timestamp: string;
+  category: string;
+  provider?: string;
+  statusCode?: number;
+  message: string;
+}
+
+export interface AdminOverviewPayload {
+  adminEmail: string | null;
+  metrics: {
+    chatRequests: number;
+    chatErrors: number;
+    imageGenerations: number;
+    imageEdits: number;
+    imageErrors: number;
+    authChecks: number;
+    lastActivityAt: string | null;
+    startedAt: string;
+  };
+  providers: ProviderStatusInfo[];
+  settings: PlatformRuntimeSettings;
+  logs: ServerErrorLog[];
+}

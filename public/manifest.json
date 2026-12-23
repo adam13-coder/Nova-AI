@@ -1,0 +1,63 @@
+{
+  "id": "/",
+  "name": "NOVA AI",
+  "short_name": "NOVA",
+  "description": "Independent AI platform by Adam Mohamed Ibrahim — advanced bilingual chat, image generation, and identity-preserving photo editing.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#09090b",
+  "background_color": "#09090b",
+  "lang": "en",
+  "dir": "auto",
+  "categories": ["productivity", "utilities", "graphics"],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "NOVA Chat",
+      "short_name": "Chat",
+      "description": "Start a new conversation with NOVA AI",
+      "url": "/?view=chat",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Image Studio",
+      "short_name": "Studio",
+      "description": "Generate or edit images with AI",
+      "url": "/?view=studio",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}

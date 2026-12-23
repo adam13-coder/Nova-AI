@@ -1,0 +1,228 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'adam776432@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Validation Blueprints (no existing()/diff() inside!) ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'preferredLanguage', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'preferredLanguage', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!('email' in data) || (data.email is string && data.email.size() <= 160))
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.preferredLanguage in ['en', 'ar']
+        && data.role in ['user', 'admin']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'provider', 'model', 'messageCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'provider', 'model', 'messageCount', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.provider in ['gemini']
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 80
+        && data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 5000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['ownerId', 'role', 'content', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'role', 'content', 'provider', 'model', 'attachmentNames', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.role in ['user', 'assistant']
+        && data.content is string && data.content.size() <= 32000
+        && (!('provider' in data) || data.provider in ['gemini'])
+        && (!('model' in data) || (data.model is string && data.model.size() <= 80))
+        && (!('attachmentNames' in data) || (data.attachmentNames is string && data.attachmentNames.size() <= 400))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidImageRecord(data) {
+      return data.keys().hasAll(['ownerId', 'localCacheId', 'mode', 'operation', 'prompt', 'model', 'aspectRatio', 'preserveIdentity', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'localCacheId', 'mode', 'operation', 'prompt', 'model', 'aspectRatio', 'preserveIdentity', 'createdAt'])
+        && isValidId(data.ownerId)
+        && isValidId(data.localCacheId)
+        && data.mode in ['generate', 'edit']
+        && data.operation in ['custom', 'background_replace', 'background_remove', 'clothing_edit', 'lighting_improve', 'object_remove', 'restoration', 'cinematic', 'artistic', 'variation']
+        && data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 1200
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 80
+        && data.aspectRatio is string && data.aspectRatio.size() >= 1 && data.aspectRatio.size() <= 20
+        && data.preserveIdentity is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAppConfig(data) {
+      return data.keys().hasAll(['defaultProvider', 'defaultChatModel', 'defaultImageModel', 'maintenanceMode', 'updatedAt'])
+        && data.keys().hasOnly(['defaultProvider', 'defaultChatModel', 'defaultImageModel', 'maintenanceMode', 'updatedAt'])
+        && data.defaultProvider in ['gemini']
+        && data.defaultChatModel is string && data.defaultChatModel.size() >= 1 && data.defaultChatModel.size() <= 80
+        && data.defaultImageModel is string && data.defaultImageModel.size() >= 1 && data.defaultImageModel.size() <= 80
+        && data.maintenanceMode is bool
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // User Profiles (PII isolated to owner & verified admins)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().role == 'user'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().uid == existing().uid
+            && incoming().role == existing().role
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'preferredLanguage', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+
+      // Private Conversations
+      match /conversations/{conversationId} {
+        allow get: if isValidId(userId) && isValidId(conversationId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(conversationId)
+          && isOwner(userId)
+          && isValidConversation(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().messageCount == 0
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(conversationId)
+          && isValidConversation(incoming())
+          && (
+            isAdmin() ||
+            (
+              isOwner(userId)
+              && existing().ownerId == request.auth.uid
+              && incoming().ownerId == existing().ownerId
+              && incoming().createdAt == existing().createdAt
+              && incoming().updatedAt == request.time
+              && (
+                incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt']) ||
+                incoming().diff(existing()).affectedKeys().hasOnly(['provider', 'model', 'updatedAt']) ||
+                incoming().diff(existing()).affectedKeys().hasOnly(['messageCount', 'updatedAt']) ||
+                incoming().diff(existing()).affectedKeys().hasOnly(['title', 'messageCount', 'updatedAt'])
+              )
+            )
+          );
+
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(conversationId) && (isOwner(userId) || isAdmin());
+
+        // Messages inside a Conversation (Master Gate verifies parent exists & matches owner)
+        match /messages/{messageId} {
+          allow get: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId) && (isOwner(userId) || isAdmin());
+          allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+
+          allow create: if isVerifiedUser()
+            && isValidId(userId)
+            && isValidId(conversationId)
+            && isValidId(messageId)
+            && isOwner(userId)
+            && isValidChatMessage(incoming())
+            && incoming().ownerId == request.auth.uid
+            && incoming().createdAt == request.time
+            && exists(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId))
+            && get(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId)).data.ownerId == request.auth.uid;
+
+          allow update: if false;
+          allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(conversationId) && isValidId(messageId) && (isOwner(userId) || isAdmin());
+        }
+      }
+
+      // User-specific Image Studio History (metadata only)
+      match /imageHistory/{imageId} {
+        allow get: if isValidId(userId) && isValidId(imageId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(imageId)
+          && isOwner(userId)
+          && isValidImageRecord(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(imageId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // Server-managed admin roster (read-own only)
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+
+    // Global non-secret application defaults
+    match /appConfig/{configId} {
+      allow get: if isValidId(configId) && isSignedIn();
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(configId) && isValidAppConfig(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

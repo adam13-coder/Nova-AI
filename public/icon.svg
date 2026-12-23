@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <rect width="128" height="128" rx="28" fill="#09090B"/>
+  <defs>
+    <linearGradient id="novaPrismA" x1="24" y1="24" x2="104" y2="104" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#C4B5FD"/>
+      <stop offset="0.45" stop-color="#8B5CF6"/>
+      <stop offset="1" stop-color="#3B82F6"/>
+    </linearGradient>
+    <linearGradient id="novaPrismB" x1="104" y1="24" x2="24" y2="104" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#93C5FD" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#6D28D9" stop-opacity="0.65"/>
+    </linearGradient>
+  </defs>
+  <path d="M64 16L76.5 51.5L112 64L76.5 76.5L64 112L51.5 76.5L16 64L51.5 51.5L64 16Z" fill="url(#novaPrismA)"/>
+  <path d="M64 16L64 64L112 64L76.5 51.5L64 16Z" fill="url(#novaPrismB)"/>
+  <path d="M64 112L64 64L16 64L51.5 76.5L64 112Z" fill="#1E1B4B" fill-opacity="0.35"/>
+</svg>
