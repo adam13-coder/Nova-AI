@@ -39,57 +39,62 @@ export function HomeView({
   return (
     <div dir={isAr ? 'rtl' : 'ltr'} className="bg-[#09090b] text-zinc-100">
       {/* Hero Section */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-12 pb-20 lg:pt-20 lg:pb-28">
-        <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
-          <div className="lg:col-span-6 flex flex-col justify-center">
-            <p className="text-xs font-medium tracking-wide text-violet-300/90 mb-4">
-              {copy.hero.eyebrow}
-            </p>
-            <h1 className="text-4xl sm:text-5xl lg:text-[3.5rem] font-semibold leading-[1.12] tracking-tight text-white">
-              {copy.hero.title}
-            </h1>
-            <p className="mt-6 text-base sm:text-[1.0625rem] text-zinc-400 leading-relaxed max-w-xl">
-              {copy.hero.subtitle}
-            </p>
+      <section className="relative overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 start-1/2 -translate-x-1/2 w-[min(90vw,720px)] h-72 rounded-full bg-gradient-to-r from-blue-600/18 via-violet-600/18 to-slate-400/10 blur-3xl"
+        />
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-8 pb-14 sm:pt-14 sm:pb-20 lg:pt-20 lg:pb-28">
+          <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
+            <div className="lg:col-span-6 flex flex-col justify-center">
+              <p className="text-xs font-medium tracking-wide text-violet-300/90 mb-3 sm:mb-4">
+                {copy.hero.eyebrow}
+              </p>
+              <h1 className="text-[1.95rem] sm:text-5xl lg:text-[3.5rem] font-semibold leading-[1.15] tracking-tight text-white">
+                {copy.hero.title}
+              </h1>
+              <p className="mt-4 sm:mt-6 text-sm sm:text-[1.0625rem] text-zinc-400 leading-relaxed max-w-xl">
+                {copy.hero.subtitle}
+              </p>
 
-            {/* Primary Install Button ("حمّل الآن") + Workspace CTAs */}
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={onInstallClick}
-                disabled={isInstalled}
-                className="inline-flex items-center justify-center gap-2.5 px-6 py-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-semibold text-sm transition-colors cursor-pointer disabled:bg-white/10 disabled:text-zinc-300 disabled:cursor-default whitespace-nowrap shrink-0"
-              >
-                {isInstalled ? (
-                  <>
-                    <Check className="w-4 h-4" />
-                    <span>{copy.hero.installedLabel}</span>
-                  </>
-                ) : (
-                  <>
-                    <Download className="w-4 h-4" />
-                    <span>{copy.hero.installBtn}</span>
-                  </>
-                )}
-              </button>
+              {/* Primary Install Button ("حمّل الآن") + Workspace CTAs */}
+              <div className="mt-6 sm:mt-8 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3">
+                <button
+                  type="button"
+                  onClick={onInstallClick}
+                  disabled={isInstalled}
+                  className="inline-flex items-center justify-center gap-2.5 px-6 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-500 hover:to-violet-500 text-white font-semibold text-sm shadow-[0_0_24px_-6px_rgba(139,92,246,0.65)] transition-all cursor-pointer disabled:bg-none disabled:bg-white/10 disabled:text-zinc-300 disabled:shadow-none disabled:cursor-default whitespace-nowrap shrink-0 min-h-[44px]"
+                >
+                  {isInstalled ? (
+                    <>
+                      <Check className="w-4 h-4" />
+                      <span>{copy.hero.installedLabel}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Download className="w-4 h-4" />
+                      <span>{copy.hero.installBtn}</span>
+                    </>
+                  )}
+                </button>
 
-              <button
-                type="button"
-                onClick={() => onNavigate('chat')}
-                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/10 text-zinc-100 font-medium text-sm transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <span>{copy.hero.chatCta}</span>
-                <ArrowRight className={`w-4 h-4 ${isAr ? 'rotate-180' : ''}`} />
-              </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('chat')}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/10 text-zinc-100 font-medium text-sm transition-colors cursor-pointer whitespace-nowrap shrink-0 min-h-[44px]"
+                >
+                  <span>{copy.hero.chatCta}</span>
+                  <ArrowRight className={`w-4 h-4 ${isAr ? 'rotate-180' : ''}`} />
+                </button>
 
-              <button
-                type="button"
-                onClick={() => onNavigate('studio')}
-                className="inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium text-zinc-400 hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <span>{copy.hero.studioCta}</span>
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('studio')}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-zinc-300 hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0 min-h-[44px]"
+                >
+                  <span>{copy.hero.studioCta}</span>
+                </button>
+              </div>
 
             <div className="mt-8 pt-6 border-t border-white/[0.08] flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
               <span>Google Gemini</span>
@@ -123,6 +128,7 @@ export function HomeView({
               </div>
             </div>
           </div>
+        </div>
         </div>
       </section>
 
