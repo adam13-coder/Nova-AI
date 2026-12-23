@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'nova-ai-shell-v1';
+const CACHE_VERSION = 'nova-ai-shell-v2';
 const OFFLINE_URL = '/offline.html';
 
 const PRECACHE_ASSETS = [
@@ -13,11 +13,25 @@ const PRECACHE_ASSETS = [
   '/apple-touch-icon.png',
 ];
 
-// Never cache API calls, auth endpoints, or sensitive dynamic responses.
-function isSensitiveOrDynamicRequest(url) {
+// Never cache API calls, auth endpoints, Vite dev modules, or sensitive dynamic responses.
+function isSensitiveOrDevRequest(url) {
   const path = url.pathname;
   if (path.startsWith('/api/')) return true;
   if (path.startsWith('/__/auth/')) return true;
+  // Never intercept or cache Vite development modules or raw source files
+  if (
+    path.startsWith('/src/') ||
+    path.startsWith('/@vite/') ||
+    path.startsWith('/@fs/') ||
+    path.startsWith('/@react-refresh') ||
+    path.startsWith('/node_modules/') ||
+    /\.(tsx|ts|jsx|mjs)$/i.test(path) ||
+    url.searchParams.has('t') ||
+    url.searchParams.has('v') ||
+    url.searchParams.has('import')
+  ) {
+    return true;
+  }
   if (url.hostname.includes('googleapis.com') && !url.hostname.includes('fonts.googleapis.com')) {
     return true;
   }
@@ -67,8 +81,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Strictly skip auth headers, API calls, and cross-origin private data
-  if (request.headers.has('authorization') || isSensitiveOrDynamicRequest(url)) {
+  // Strictly skip auth headers, API calls, Vite dev modules, and cross-origin private data
+  if (request.headers.has('authorization') || isSensitiveOrDevRequest(url)) {
     return;
   }
 
@@ -93,29 +107,25 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static same-origin assets & fonts: stale-while-revalidate
+  // Same-origin built assets & fonts: NETWORK FIRST so updates appear immediately
   if (
     url.origin === self.location.origin ||
     url.hostname === 'fonts.googleapis.com' ||
     url.hostname === 'fonts.gstatic.com'
   ) {
     event.respondWith(
-      caches.match(request).then((cached) => {
-        const networkFetch = fetch(request)
-          .then((response) => {
-            if (response.ok && (response.type === 'basic' || response.type === 'cors')) {
-              const cacheControl = response.headers.get('cache-control') || '';
-              if (!cacheControl.includes('no-store') && !cacheControl.includes('private')) {
-                const copy = response.clone();
-                caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy)).catch(() => undefined);
-              }
+      fetch(request)
+        .then((response) => {
+          if (response.ok && (response.type === 'basic' || response.type === 'cors')) {
+            const cacheControl = response.headers.get('cache-control') || '';
+            if (!cacheControl.includes('no-store') && !cacheControl.includes('private')) {
+              const copy = response.clone();
+              caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy)).catch(() => undefined);
             }
-            return response;
-          })
-          .catch(() => cached);
-
-        return cached || networkFetch;
-      })
+          }
+          return response;
+        })
+        .catch(() => caches.match(request))
     );
   }
 });

@@ -122,7 +122,7 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <div className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col">
+      <div className="min-h-screen bg-[#0B0D12] text-[#D1D5DB] flex flex-col">
         <TopNav
           activeView={activeView}
           onNavigate={handleNavigate}

@@ -92,6 +92,8 @@ const chatRequestSchema = z.object({
   provider: z.literal('gemini').default('gemini'),
   model: z.enum(['gemini-helium', 'gemini-3.5-flash-lite', 'gemini-4-neon']).default('gemini-helium'),
   thinkingLevel: z.enum(['minimal', 'low', 'medium', 'high']).optional(),
+  userMemory: z.array(z.string().max(240)).max(25).optional(),
+  voiceMode: z.boolean().optional(),
   messages: z.array(chatMessageSchema).min(1).max(60),
 });
 
@@ -173,7 +175,7 @@ app.post('/api/chat', chatLimiter, optionalAuth, async (req: AuthenticatedReques
     return;
   }
 
-  const { provider, model, thinkingLevel, messages } = parsed.data;
+  const { model, thinkingLevel, userMemory, voiceMode, messages } = parsed.data;
 
   // Validate attachments MIME types
   for (const msg of messages) {
@@ -217,6 +219,8 @@ app.post('/api/chat', chatLimiter, optionalAuth, async (req: AuthenticatedReques
     await streamChatCompletion({
       model,
       thinkingLevel,
+      userMemory,
+      voiceMode,
       messages,
       signal: abortController.signal,
       onDelta: (text) => sendEvent('delta', { text }),

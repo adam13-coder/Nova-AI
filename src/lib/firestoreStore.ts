@@ -94,6 +94,33 @@ export async function updateUserProfilePrefs(
   }
 }
 
+export async function loadUserMemoryNotes(uid: string): Promise<string | null> {
+  const safeUid = sanitizeDocId(uid);
+  const path = `users/${safeUid}`;
+  try {
+    const snap = await getDoc(doc(db, 'users', safeUid));
+    if (!snap.exists()) return null;
+    const raw = snap.data()?.memoryNotes;
+    return typeof raw === 'string' ? raw : null;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function saveUserMemoryNotes(uid: string, serialized: string): Promise<void> {
+  const safeUid = sanitizeDocId(uid);
+  const path = `users/${safeUid}`;
+  const safeValue = serialized.slice(0, 3950);
+  try {
+    await updateDoc(doc(db, 'users', safeUid), {
+      memoryNotes: safeValue,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function loadUserConversations(uid: string): Promise<Conversation[]> {
   const safeUid = sanitizeDocId(uid);
   const path = `users/${safeUid}/conversations`;

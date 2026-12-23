@@ -2,7 +2,7 @@ import { GoogleGenAI } from '@google/genai';
 import { isProviderConfigured, type ProviderId } from './config.ts';
 import {
   buildImageEditPrompt,
-  NOVA_SYSTEM_INSTRUCTION,
+  buildSystemInstruction,
   type ImageEditOperation,
 } from './identity.ts';
 
@@ -197,6 +197,8 @@ export interface StreamChatParams {
   model: string;
   messages: ChatTurnMessage[];
   thinkingLevel?: 'minimal' | 'low' | 'medium' | 'high';
+  userMemory?: string[];
+  voiceMode?: boolean;
   signal?: AbortSignal;
   onDelta: (text: string) => void;
 }
@@ -207,7 +209,7 @@ export async function streamChatCompletion(params: StreamChatParams): Promise<st
   }
 
   const ai = getGeminiClient();
-  const { model, messages, thinkingLevel, signal, onDelta } = params;
+  const { model, messages, thinkingLevel, userMemory, voiceMode, signal, onDelta } = params;
   const safeModel = ALLOWED_GEMINI_CHAT_MODELS.has(model) ? model : 'gemini-helium';
   const modelMeta = GEMINI_CHAT_MODELS.find((m) => m.id === safeModel)!;
 
@@ -253,7 +255,7 @@ export async function streamChatCompletion(params: StreamChatParams): Promise<st
   const requestPayload: Record<string, unknown> = {
     model: safeModel,
     input,
-    system_instruction: NOVA_SYSTEM_INSTRUCTION,
+    system_instruction: buildSystemInstruction({ userMemory, voiceMode }),
     generation_config: { thinking_level: resolvedThinking },
     stream: true,
     store: false,

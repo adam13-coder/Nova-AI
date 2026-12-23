@@ -64,6 +64,14 @@ export interface ChatMessage {
   attachmentNames?: string[];
   createdAt: number;
   isError?: boolean;
+  liked?: boolean;
+}
+
+export interface UserMemoryItem {
+  id: string;
+  text: string;
+  category: 'name' | 'profile' | 'preference' | 'fact';
+  updatedAt: number;
 }
 
 export interface Conversation {
@@ -98,6 +106,7 @@ export interface UserProfileRecord {
   photoURL?: string;
   preferredLanguage: UILanguage;
   role: 'user' | 'admin';
+  memoryNotes?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }

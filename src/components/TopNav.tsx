@@ -43,7 +43,7 @@ export function TopNav({
   };
 
   return (
-    <header className="sticky top-0 z-40 h-16 border-b border-white/[0.08] bg-[#09090b]/82 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 h-16 border-b border-white/[0.08] bg-[#0B0D12]/80 backdrop-blur-xl">
       <div
         dir={isAr ? 'rtl' : 'ltr'}
         className="max-w-7xl mx-auto h-full px-3.5 sm:px-6 flex items-center justify-between gap-3 sm:gap-8"
