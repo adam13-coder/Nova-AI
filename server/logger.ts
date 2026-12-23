@@ -1,7 +1,7 @@
 export interface ServerErrorLog {
   id: string;
   timestamp: string;
-  category: 'chat' | 'image_gen' | 'image_edit' | 'auth' | 'provider_test' | 'system';
+  category: 'chat' | 'image_gen' | 'image_edit' | 'auth' | 'provider_test' | 'tts' | 'system';
   provider?: string;
   statusCode?: number;
   message: string;

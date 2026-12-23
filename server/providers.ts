@@ -105,6 +105,8 @@ export function getProvidersStatus(): ProviderStatusInfo[] {
 
 let cachedGeminiClient: GoogleGenAI | null = null;
 let cachedGeminiKey = '';
+let cachedAudioClient: GoogleGenAI | null = null;
+let cachedAudioKey = '';
 
 export function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim() || '';
@@ -119,6 +121,23 @@ export function getGeminiClient(): GoogleGenAI {
     cachedGeminiKey = apiKey;
   }
   return cachedGeminiClient;
+}
+
+// Audio transcription and TTS require v1beta (SDK 3.0+ defaults to v1).
+export function getGeminiAudioClient(): GoogleGenAI {
+  const apiKey = process.env.GEMINI_API_KEY?.trim() || '';
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY is not configured on the server. Add it in Settings -> Secrets.');
+  }
+  if (!cachedAudioClient || cachedAudioKey !== apiKey) {
+    cachedAudioClient = new GoogleGenAI({
+      apiKey,
+      apiVersion: 'v1beta',
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+    cachedAudioKey = apiKey;
+  }
+  return cachedAudioClient;
 }
 
 export function formatApiErrorMessage(err: unknown): { status: number; message: string } {
@@ -465,5 +484,88 @@ export async function testGeminiConnection(model = 'gemini-helium'): Promise<{
     message: res.output_text
       ? `Connected to ${safeModel} (${res.output_text.trim().slice(0, 40)})`
       : 'Received empty response from Google Gemini.',
+  };
+}
+
+export async function synthesizeGeminiSpeech(params: {
+  text: string;
+  lang?: 'ar' | 'en';
+  dialect?: 'ar-EG' | 'ar-SA' | 'en-US';
+  voice?: 'Kore' | 'Zephyr' | 'Puck' | 'Charon' | 'Fenrir';
+}): Promise<{ audioDataUrl: string; mimeType: string; model: string }> {
+  const cleanText = params.text.trim().slice(0, 1200);
+  if (!cleanText) {
+    throw new Error('Cannot synthesize empty text.');
+  }
+
+  const audioAi = getGeminiAudioClient();
+  const isArabic = params.lang === 'ar' || /[\u0600-\u06FF]/.test(cleanText);
+  const resolvedLanguage = isArabic
+    ? params.dialect === 'ar-SA'
+      ? 'ar-SA'
+      : 'ar-EG'
+    : 'en-US';
+  const voice = params.voice || 'Zephyr';
+
+  const interaction = (await audioAi.interactions.create({
+    model: 'gemini-3.8-flash-lite-tts',
+    input: [
+      {
+        type: 'text',
+        text: cleanText,
+        annotations: [
+          {
+            type: 'speech_metadata',
+            style: isArabic
+              ? 'Warm, natural, expressive, friendly human-like Arabic voice assistant speaking clearly'
+              : 'Warm, natural, expressive, friendly human-like conversational voice assistant',
+          },
+        ],
+      },
+    ],
+    response_format: { type: 'audio' },
+    generation_config: {
+      speech_config: [
+        {
+          language: resolvedLanguage,
+          voice,
+        },
+      ],
+    },
+    store: false,
+  } as Parameters<typeof audioAi.interactions.create>[0])) as unknown as {
+    output_audio?: { data?: string; mime_type?: string };
+    steps?: Array<{
+      type?: string;
+      content?: Array<{ type?: string; data?: string; mime_type?: string }>;
+    }>;
+  };
+
+  let audioData = interaction.output_audio?.data;
+  let mimeType = interaction.output_audio?.mime_type || 'audio/wav';
+
+  if (!audioData && Array.isArray(interaction.steps)) {
+    for (const step of interaction.steps) {
+      if (step.type === 'model_output' && Array.isArray(step.content)) {
+        for (const block of step.content) {
+          if (block.type === 'audio' && block.data) {
+            audioData = block.data;
+            mimeType = block.mime_type || 'audio/wav';
+            break;
+          }
+        }
+      }
+      if (audioData) break;
+    }
+  }
+
+  if (!audioData) {
+    throw new Error('No audio returned by Gemini TTS.');
+  }
+
+  return {
+    audioDataUrl: `data:${mimeType};base64,${audioData}`,
+    mimeType,
+    model: 'gemini-3.8-flash-lite-tts',
   };
 }

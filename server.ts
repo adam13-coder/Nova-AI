@@ -23,6 +23,7 @@ import {
   generateGeminiImage,
   getProvidersStatus,
   streamChatCompletion,
+  synthesizeGeminiSpeech,
   testGeminiConnection,
 } from './server/providers.ts';
 
@@ -71,6 +72,14 @@ const imageLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Image studio rate limit reached. Please wait a minute before generating again.' },
+});
+
+const ttsLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Voice synthesis rate limit reached. Please wait a moment.' },
 });
 
 app.use('/api/', generalApiLimiter);
@@ -142,6 +151,13 @@ const adminSettingsSchema = z.object({
 const testProviderSchema = z.object({
   provider: z.literal('gemini').default('gemini'),
   model: z.enum(['gemini-helium', 'gemini-3.5-flash-lite', 'gemini-4-neon']).optional(),
+});
+
+const ttsRequestSchema = z.object({
+  text: z.string().trim().min(1).max(1200),
+  lang: z.enum(['ar', 'en']).optional(),
+  dialect: z.enum(['ar-EG', 'ar-SA', 'en-US']).optional(),
+  voice: z.enum(['Kore', 'Zephyr', 'Puck', 'Charon', 'Fenrir']).optional(),
 });
 
 // Public health & provider status routes
@@ -234,6 +250,30 @@ app.post('/api/chat', chatLimiter, optionalAuth, async (req: AuthenticatedReques
   } finally {
     clearTimeout(timeoutHandle);
     if (!res.writableEnded) res.end();
+  }
+});
+
+// Natural Arabic & English Speech Synthesis (Gemini TTS WAV)
+app.post('/api/tts', ttsLimiter, optionalAuth, async (req: AuthenticatedRequest, res: Response) => {
+  if (runtimeSettings.maintenanceMode && !req.user?.isAdmin) {
+    res.status(503).json({ error: 'NOVA Voice is temporarily in maintenance mode.' });
+    return;
+  }
+
+  const parsed = ttsRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid TTS request payload.', details: parsed.error.issues[0]?.message });
+    return;
+  }
+
+  try {
+    const result = await synthesizeGeminiSpeech(parsed.data);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(result);
+  } catch (err) {
+    const formatted = formatApiErrorMessage(err);
+    recordServerError('tts', formatted.message, { provider: 'gemini', statusCode: formatted.status });
+    res.status(formatted.status).json({ error: formatted.message });
   }
 });
 

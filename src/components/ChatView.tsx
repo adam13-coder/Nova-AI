@@ -65,6 +65,7 @@ import type {
 import { AuroraBears } from './AuroraBears';
 import { MemoryModal } from './MemoryModal';
 import { VoiceRoomOverlay } from './VoiceRoomOverlay';
+import { unlockVoiceAudio } from '../lib/voiceAudio';
 
 interface ChatViewProps {
   lang: UILanguage;
@@ -1118,7 +1119,10 @@ export function ChatView({
             {/* Glowing Live Voice Room Button in Chat Header */}
             <button
               type="button"
-              onClick={() => setVoiceRoomOpen(true)}
+              onClick={() => {
+                unlockVoiceAudio();
+                setVoiceRoomOpen(true);
+              }}
               aria-label={isAr ? 'الغرفة الصوتية الحية' : 'Live Voice Room'}
               className="nova-voice-btn inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full bg-gradient-to-r from-sky-500 via-indigo-500 to-purple-600 hover:from-sky-400 hover:to-purple-500 border border-white/20 text-[11px] font-semibold text-white whitespace-nowrap shrink-0 transition-all cursor-pointer"
             >
@@ -1473,7 +1477,10 @@ export function ChatView({
               {/* Prominent Glowing Live Voice Room Button */}
               <button
                 type="button"
-                onClick={() => setVoiceRoomOpen(true)}
+                onClick={() => {
+                  unlockVoiceAudio();
+                  setVoiceRoomOpen(true);
+                }}
                 aria-label={isAr ? 'الغرفة الصوتية الحية' : 'Live Voice Room'}
                 title={isAr ? 'الغرفة الصوتية الحية' : 'Live Voice Room'}
                 className="nova-voice-btn h-[54px] px-3.5 sm:px-4 rounded-full bg-gradient-to-br from-sky-500 via-indigo-500 to-purple-600 hover:from-sky-400 hover:to-purple-500 border border-white/20 text-white inline-flex items-center justify-center gap-2 transition-transform hover:scale-[1.03] active:scale-[0.98] cursor-pointer shrink-0"
