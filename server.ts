@@ -26,6 +26,7 @@ import {
   synthesizeGeminiSpeech,
   testGeminiConnection,
 } from './server/providers.ts';
+import { processVoiceChatPipeline } from './server/voicePipeline.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -80,6 +81,14 @@ const ttsLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Voice synthesis rate limit reached. Please wait a moment.' },
+});
+
+const voiceChatLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Voice chat rate limit reached. Please slow down.' },
 });
 
 app.use('/api/', generalApiLimiter);
@@ -158,6 +167,22 @@ const ttsRequestSchema = z.object({
   lang: z.enum(['ar', 'en']).optional(),
   dialect: z.enum(['ar-EG', 'ar-SA', 'en-US']).optional(),
   voice: z.enum(['Kore', 'Zephyr', 'Puck', 'Charon', 'Fenrir']).optional(),
+});
+
+const voiceChatRequestSchema = z.object({
+  audioBase64: z.string().min(1).max(15_000_000),
+  audioMimeType: z.string().min(1).max(80).default('audio/webm'),
+  model: z.string().max(80).optional(),
+  userMemory: z.array(z.string().max(240)).max(25).optional(),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'assistant']),
+        content: z.string().max(4000),
+      })
+    )
+    .max(20)
+    .optional(),
 });
 
 // Public health & provider status routes
@@ -268,6 +293,30 @@ app.post('/api/tts', ttsLimiter, optionalAuth, async (req: AuthenticatedRequest,
 
   try {
     const result = await synthesizeGeminiSpeech(parsed.data);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(result);
+  } catch (err) {
+    const formatted = formatApiErrorMessage(err);
+    recordServerError('tts', formatted.message, { provider: 'gemini', statusCode: formatted.status });
+    res.status(formatted.status).json({ error: formatted.message });
+  }
+});
+
+// End-to-End Real Voice Chat Pipeline (Audio -> Transcription -> Gemini Chat -> TTS Audio)
+app.post('/api/voice-chat', voiceChatLimiter, optionalAuth, async (req: AuthenticatedRequest, res: Response) => {
+  if (runtimeSettings.maintenanceMode && !req.user?.isAdmin) {
+    res.status(503).json({ error: 'NOVA Voice is temporarily in maintenance mode.' });
+    return;
+  }
+
+  const parsed = voiceChatRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid voice chat request.', details: parsed.error.issues[0]?.message });
+    return;
+  }
+
+  try {
+    const result = await processVoiceChatPipeline(parsed.data);
     res.setHeader('Cache-Control', 'no-store');
     res.json(result);
   } catch (err) {
