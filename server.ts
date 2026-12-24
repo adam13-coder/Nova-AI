@@ -109,7 +109,7 @@ const chatMessageSchema = z.object({
 
 const chatRequestSchema = z.object({
   provider: z.literal('gemini').default('gemini'),
-  model: z.enum(['gemini-helium', 'gemini-3.5-flash-lite', 'gemini-4-neon']).default('gemini-helium'),
+  model: z.enum(['gemini-helium', 'gemini-3.5-flash-lite', 'gemini-4-neon']).default('gemini-3.5-flash-lite'),
   thinkingLevel: z.enum(['minimal', 'low', 'medium', 'high']).optional(),
   userMemory: z.array(z.string().max(240)).max(25).optional(),
   voiceMode: z.boolean().optional(),

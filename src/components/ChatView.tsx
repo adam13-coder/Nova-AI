@@ -447,9 +447,6 @@ export function ChatView({
       .then((cloudConvs) => {
         if (!active) return;
         setConversations(cloudConvs);
-        if (cloudConvs.length > 0 && !activeId) {
-          setActiveId(cloudConvs[0].id);
-        }
       })
       .catch(() => undefined)
       .finally(() => {
@@ -864,7 +861,7 @@ export function ChatView({
         id: convId,
         title: titleSeed,
         provider: 'gemini',
-        model: 'gemini-2.5-flash',
+        model: 'gemini-3.5-flash-lite',
         messageCount: 0,
         messages: [],
         createdAt: now,
@@ -877,7 +874,7 @@ export function ChatView({
           id: convId,
           title: titleSeed,
           provider: 'gemini',
-          model: 'gemini-2.5-flash',
+          model: 'gemini-3.5-flash-lite',
         }).catch(() => undefined);
       }
     }
@@ -896,7 +893,7 @@ export function ChatView({
       role: 'assistant',
       content: '',
       provider: 'gemini',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
       createdAt: now + 1,
     };
 
@@ -1296,14 +1293,14 @@ export function ChatView({
                     <Sparkles className="w-5 h-5 text-sky-300" />
                   </div>
                   <h1 className="text-2xl sm:text-4xl font-bold tracking-tight bg-gradient-to-r from-white via-sky-100 to-purple-300 bg-clip-text text-transparent">
-                    {rememberedName
-                      ? isAr
-                        ? `أهلاً ${rememberedName}، كيف أساعدك اليوم؟`
-                        : `Welcome back, ${rememberedName}`
-                      : isAr
-                        ? 'أهلاً بك في NOVA AI'
-                        : 'Welcome to NOVA AI'}
+                    {isAr ? 'كيف يمكنني مساعدتك اليوم؟' : 'How can I help you today?'}
                   </h1>
+                  {rememberedName && (
+                    <p className="text-xs font-medium text-sky-300/90 flex items-center justify-center gap-1.5">
+                      <Sparkles className="w-3 h-3 text-sky-300" />
+                      <span>{isAr ? `أهلاً بك مجدداً، ${rememberedName}` : `Welcome back, ${rememberedName}`}</span>
+                    </p>
+                  )}
                   <p className="text-xs sm:text-sm text-[#6B7280] max-w-md mx-auto leading-relaxed">
                     {isAr
                       ? 'اسأل أي سؤال، اكتب بالعربية أو الإنجليزية، أو صوّر الواجبات والتمارين للحل الفوري.'

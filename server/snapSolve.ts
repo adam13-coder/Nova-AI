@@ -39,6 +39,9 @@ MANDATORY RULES & RESPONSIBILITIES:
    - Provide a step_by_step list: Clean, numbered, pedagogical steps showing each transition, formula, substitution, and conclusion in an easy-to-read style for students.
    - Respond in Arabic if the study page is in Arabic, or English if in English.`;
 
+// Primary Flash model with smart fallback chain to ensure ZERO 404 errors
+const SNAP_SOLVE_MODELS = ['gemini-3.5-flash-lite', 'gemini-helium', 'gemini-4-neon'];
+
 export async function solveSnapHomework(params: {
   imageBase64: string;
   mimeType: string;
@@ -54,12 +57,16 @@ export async function solveSnapHomework(params: {
     SNAP_SOLVE_INSTRUCTION,
   ].join('\n\n');
 
-  // Fast execution with 1 immediate retry on transient network error
   let lastError: unknown = null;
-  for (let attempt = 1; attempt <= 2; attempt++) {
+
+  for (const modelCandidate of SNAP_SOLVE_MODELS) {
     try {
+      const isNeon = modelCandidate === 'gemini-4-neon';
+      const isHelium = modelCandidate === 'gemini-helium';
+      const thinkingLevel = isNeon ? 'low' : isHelium ? 'minimal' : 'minimal';
+
       const interaction = (await ai.interactions.create({
-        model: 'gemini-2.5-flash',
+        model: modelCandidate,
         input: [
           {
             type: 'image',
@@ -118,7 +125,7 @@ export async function solveSnapHomework(params: {
           },
         },
         generation_config: {
-          thinking_level: 'low',
+          thinking_level: thinkingLevel,
         },
         store: false,
       } as Parameters<typeof ai.interactions.create>[0])) as unknown as {
@@ -127,13 +134,15 @@ export async function solveSnapHomework(params: {
 
       const rawJson = interaction.output_text?.trim() || '';
       if (!rawJson) {
-        throw new Error('Gemini returned an empty response for snap-to-solve.');
+        throw new Error(`Model ${modelCandidate} returned empty output.`);
       }
 
       const parsed = JSON.parse(rawJson) as SnapSolveResult;
       return {
         status: parsed.status === 'retake_needed' ? 'retake_needed' : 'solved',
-        retake_message: parsed.retake_message?.trim() || (parsed.status === 'retake_needed' ? 'قرب أكتر على السؤال' : undefined),
+        retake_message:
+          parsed.retake_message?.trim() ||
+          (parsed.status === 'retake_needed' ? 'قرب أكتر على السؤال' : undefined),
         detected_question_label: parsed.detected_question_label?.trim() || 'التمرين الدراسي',
         extracted_text: parsed.extracted_text?.trim() || '',
         instant_answer: parsed.instant_answer?.trim() || '',
@@ -142,11 +151,15 @@ export async function solveSnapHomework(params: {
       };
     } catch (err) {
       lastError = err;
-      if (attempt < 2) {
-        await new Promise((r) => setTimeout(r, 450));
+      const errMsg = String((err as { message?: string })?.message || '');
+      // If error is 404 or NOT_FOUND, immediately try next candidate model
+      if (errMsg.includes('404') || errMsg.includes('NOT_FOUND') || errMsg.includes('not found')) {
+        continue;
       }
+      // For any other transient error, try next candidate
+      continue;
     }
   }
 
-  throw lastError || new Error('Failed to solve homework photo.');
+  throw lastError || new Error('Failed to solve homework photo with available models.');
 }

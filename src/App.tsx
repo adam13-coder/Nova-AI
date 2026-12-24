@@ -25,10 +25,10 @@ export default function App() {
   const [activeView, setActiveView] = useState<AppView>(() => {
     const params = new URLSearchParams(window.location.search);
     const requested = params.get('view');
-    if (requested === 'chat' || requested === 'studio' || requested === 'admin') {
+    if (requested === 'home' || requested === 'studio' || requested === 'admin') {
       return requested;
     }
-    return 'home';
+    return 'chat';
   });
 
   const [lang, setLang] = useState<UILanguage>(() => {

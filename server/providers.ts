@@ -264,39 +264,61 @@ export async function streamChatCompletion(params: StreamChatParams): Promise<st
     input = steps;
   }
 
-  // Ultra-fast default thinking level per model ('minimal' is unsupported on gemini-4-neon)
-  let resolvedThinking: 'minimal' | 'low' | 'medium' | 'high' =
-    thinkingLevel || modelMeta.defaultThinking;
-  if (safeModel === 'gemini-4-neon' && resolvedThinking === 'minimal') {
-    resolvedThinking = 'low';
-  }
-
-  const requestPayload: Record<string, unknown> = {
-    model: safeModel,
-    input,
-    system_instruction: buildSystemInstruction({ userMemory, voiceMode }),
-    generation_config: { thinking_level: resolvedThinking },
-    stream: true,
-    store: false,
-  };
-
-  const stream = (await ai.interactions.create(
-    requestPayload as Parameters<typeof ai.interactions.create>[0]
-  )) as unknown as AsyncIterable<{
-    event_type?: string;
-    delta?: { type?: string; text?: string };
-  }>;
+  const candidateModels = [
+    safeModel,
+    'gemini-3.5-flash-lite',
+    'gemini-helium',
+    'gemini-4-neon',
+  ].filter((m, i, arr) => arr.indexOf(m) === i);
 
   let fullText = '';
-  for await (const event of stream) {
-    if (signal?.aborted) break;
-    if (event.event_type === 'step.delta' && event.delta?.type === 'text' && event.delta.text) {
-      fullText += event.delta.text;
-      onDelta(event.delta.text);
+  let lastErr: unknown = null;
+
+  for (const modelCandidate of candidateModels) {
+    try {
+      const candidateMeta = GEMINI_CHAT_MODELS.find((m) => m.id === modelCandidate);
+      let resolvedThinking: 'minimal' | 'low' | 'medium' | 'high' =
+        thinkingLevel || candidateMeta?.defaultThinking || 'minimal';
+      if (modelCandidate === 'gemini-4-neon' && resolvedThinking === 'minimal') {
+        resolvedThinking = 'low';
+      }
+
+      const requestPayload: Record<string, unknown> = {
+        model: modelCandidate,
+        input,
+        system_instruction: buildSystemInstruction({ userMemory, voiceMode }),
+        generation_config: { thinking_level: resolvedThinking },
+        stream: true,
+        store: false,
+      };
+
+      const stream = (await ai.interactions.create(
+        requestPayload as Parameters<typeof ai.interactions.create>[0]
+      )) as unknown as AsyncIterable<{
+        event_type?: string;
+        delta?: { type?: string; text?: string };
+      }>;
+
+      for await (const event of stream) {
+        if (signal?.aborted) break;
+        if (event.event_type === 'step.delta' && event.delta?.type === 'text' && event.delta.text) {
+          fullText += event.delta.text;
+          onDelta(event.delta.text);
+        }
+      }
+
+      return fullText;
+    } catch (err) {
+      lastErr = err;
+      const msg = String((err as { message?: string })?.message || '');
+      if (msg.includes('404') || msg.includes('NOT_FOUND') || msg.includes('not found')) {
+        continue;
+      }
+      throw err;
     }
   }
 
-  return fullText;
+  throw lastErr || new Error('All candidate models failed to generate response.');
 }
 
 export interface GeneratedImageResult {

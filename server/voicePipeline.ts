@@ -34,7 +34,7 @@ export async function processVoiceChatPipeline(params: {
   let userTranscript = '';
   try {
     const transcriptionInteraction = await audioAi.interactions.create({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
       input: [
         {
           type: 'audio',
@@ -59,7 +59,7 @@ export async function processVoiceChatPipeline(params: {
 
   // Step 2: Generate smart conversational reply using text chat model
   const ai = getGeminiClient();
-  const chatModel = params.model || 'gemini-2.5-flash';
+  const chatModel = params.model || 'gemini-3.5-flash-lite';
   const history = params.history || [];
 
   const chatSteps: Array<Record<string, unknown>> = [];
