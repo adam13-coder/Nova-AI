@@ -39,10 +39,17 @@ service cloud.firestore {
       );
     }
 
+    function hasActiveSubscription(uid) {
+      let profile = get(/databases/$(database)/documents/users/$(uid)).data;
+      return profile.isSubscribed == true && (
+        !('subscriptionExpiry' in profile) || profile.subscriptionExpiry > request.time
+      );
+    }
+
     // --- Validation Blueprints (no existing()/diff() inside!) ---
     function isValidUserProfile(data) {
       return data.keys().hasAll(['uid', 'displayName', 'preferredLanguage', 'role', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'preferredLanguage', 'role', 'memoryNotes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'preferredLanguage', 'role', 'memoryNotes', 'isSubscribed', 'subscriptionExpiry', 'createdAt', 'updatedAt'])
         && isValidId(data.uid)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
         && (!('email' in data) || (data.email is string && data.email.size() <= 160))
@@ -50,6 +57,8 @@ service cloud.firestore {
         && data.preferredLanguage in ['en', 'ar']
         && data.role in ['user', 'admin']
         && (!('memoryNotes' in data) || (data.memoryNotes is string && data.memoryNotes.size() <= 4000))
+        && (!('isSubscribed' in data) || data.isSubscribed is bool)
+        && (!('subscriptionExpiry' in data) || data.subscriptionExpiry is timestamp)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -102,6 +111,55 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidSubscription(data) {
+      return data.keys().hasAll(['id', 'userId', 'senderPhone', 'amount', 'currency', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'userEmail', 'senderPhone', 'receiptImage', 'amount', 'currency', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && (!('userEmail' in data) || (data.userEmail is string && data.userEmail.size() <= 160))
+        && data.senderPhone is string && data.senderPhone.matches('^(010|011|012|015)[0-9]{8}$')
+        && (!('receiptImage' in data) || (data.receiptImage is string && data.receiptImage.size() <= 900000))
+        && data.amount is int && data.amount == 250
+        && data.currency == 'EGP'
+        && data.status in ['active', 'pending', 'rejected', 'revoked']
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidAIAgent(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'description', 'tone', 'enableSearch', 'systemInstruction', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'description', 'tone', 'enableSearch', 'systemInstruction', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 4000
+        && data.tone is string && data.tone.size() <= 60
+        && data.enableSearch is bool
+        && data.systemInstruction is string && data.systemInstruction.size() <= 16000
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidSupportMessage(data) {
+      return data.keys().hasAll(['id', 'userId', 'name', 'contactInfo', 'message', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'name', 'contactInfo', 'message', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.contactInfo is string && data.contactInfo.size() >= 3 && data.contactInfo.size() <= 160
+        && data.message is string && data.message.size() >= 5 && data.message.size() <= 2000
+        && data.status in ['unread', 'resolved']
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidSiteStats(data) {
+      return data.keys().hasAll(['totalVisits', 'updatedAt'])
+        && data.keys().hasOnly(['totalVisits', 'updatedAt'])
+        && data.totalVisits is int && data.totalVisits >= 1
+        && data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     // User Profiles (PII isolated to owner & verified admins)
@@ -115,6 +173,8 @@ service cloud.firestore {
         && isValidUserProfile(incoming())
         && incoming().uid == request.auth.uid
         && incoming().role == 'user'
+        && (!('isSubscribed' in incoming()) || incoming().isSubscribed == false)
+        && !('subscriptionExpiry' in incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
@@ -122,7 +182,7 @@ service cloud.firestore {
         && isValidId(userId)
         && isValidUserProfile(incoming())
         && (
-          isAdmin() ||
+          (isAdmin() && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time) ||
           (
             isOwner(userId)
             && incoming().uid == existing().uid
@@ -210,6 +270,93 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(imageId) && (isOwner(userId) || isAdmin());
       }
+    }
+
+    // Subscriptions collection (Vodafone Cash 250 EGP/mo — strict admin approval)
+    match /subscriptions/{subId} {
+      allow get: if isValidId(subId) && isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(subId)
+        && isValidSubscription(incoming())
+        && incoming().id == subId
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending'
+        && !('updatedAt' in incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(subId)
+        && isValidSubscription(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(subId) && isAdmin();
+    }
+
+    // Public Custom AI Agents (get is public for /agent/:id & embeds; writes require active subscription or admin)
+    match /agents/{agentId} {
+      allow get: if isValidId(agentId);
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(agentId)
+        && isValidAIAgent(incoming())
+        && incoming().id == agentId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || hasActiveSubscription(request.auth.uid));
+      allow update: if isVerifiedUser()
+        && isValidId(agentId)
+        && isValidAIAgent(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'tone', 'enableSearch', 'systemInstruction', 'updatedAt'])
+        && (isAdmin() || (existing().ownerId == request.auth.uid && hasActiveSubscription(request.auth.uid)));
+      allow delete: if isVerifiedUser()
+        && isValidId(agentId)
+        && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Support messages submitted via Contact Admin modal (admin-only read/manage)
+    match /support_messages/{msgId} {
+      allow get: if isValidId(msgId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(msgId)
+        && isValidSupportMessage(incoming())
+        && incoming().id == msgId
+        && incoming().status == 'unread'
+        && !('updatedAt' in incoming())
+        && incoming().createdAt == request.time
+        && ((isSignedIn() && incoming().userId == request.auth.uid) || (!isSignedIn() && incoming().userId == 'anonymous'));
+      allow update: if isAdmin()
+        && isValidId(msgId)
+        && isValidSupportMessage(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(msgId) && isAdmin();
+    }
+
+    // Analytics counter (strictly +1 atomic increment on site_stats only)
+    match /analytics/{docId} {
+      allow get: if docId == 'site_stats';
+      allow list: if false;
+      allow create: if docId == 'site_stats'
+        && isValidSiteStats(incoming())
+        && incoming().totalVisits == 1
+        && incoming().updatedAt == request.time;
+      allow update: if docId == 'site_stats'
+        && isValidSiteStats(incoming())
+        && incoming().totalVisits == existing().totalVisits + 1
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['totalVisits', 'updatedAt']);
+      allow delete: if false;
     }
 
     // Server-managed admin roster (read-own only)

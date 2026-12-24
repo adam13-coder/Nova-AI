@@ -384,6 +384,7 @@ export function ImageStudioView({
           model: entry.model,
           aspectRatio: entry.aspectRatio,
           preserveIdentity: entry.preserveIdentity,
+          createdAt: entry.createdAt,
         }).catch(() => undefined);
       }
     } catch (err) {

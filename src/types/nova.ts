@@ -1,4 +1,4 @@
-export type AppView = 'home' | 'chat' | 'studio' | 'admin';
+export type AppView = 'home' | 'chat' | 'studio' | 'admin' | 'builder' | 'agent';
 export type UILanguage = 'en' | 'ar';
 export type ProviderId = 'gemini';
 
@@ -119,7 +119,33 @@ export interface UserProfileRecord {
   preferredLanguage: UILanguage;
   role: 'user' | 'admin';
   memoryNotes?: string;
+  isSubscribed?: boolean;
+  subscriptionExpiry?: unknown;
   createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface SubscriptionRecord {
+  id: string;
+  userId: string;
+  userEmail?: string;
+  senderPhone: string;
+  receiptImage?: string;
+  amount: number;
+  currency: 'EGP';
+  status: 'active' | 'pending' | 'rejected' | 'revoked';
+  createdAt: unknown;
+}
+
+export interface AIAgentRecord {
+  id: string;
+  ownerId: string;
+  name: string;
+  description: string;
+  tone: string;
+  enableSearch: boolean;
+  systemInstruction: string;
+  createdAt: unknown;
   updatedAt?: unknown;
 }
 

@@ -28,6 +28,7 @@ import {
 } from './server/providers.ts';
 import { processVoiceChatPipeline } from './server/voicePipeline.ts';
 import { solveSnapHomework } from './server/snapSolve.ts';
+import { generateAgentSystemInstruction, chatWithAgent } from './server/agentService.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -48,6 +49,48 @@ app.use(
     frameguard: false,
   })
 );
+
+// Strict CORS allowlist (public CORS kept exclusively for /api/agents/chat iframe embeds)
+function isAllowedOrigin(origin: string | undefined): boolean {
+  if (!origin) return true;
+  if (process.env.APP_URL && origin === process.env.APP_URL) return true;
+  try {
+    const parsed = new URL(origin);
+    const host = parsed.hostname;
+    if (host === 'localhost' || host === '127.0.0.1') return true;
+    if (parsed.protocol === 'https:' && (host.endsWith('.run.app') || host.endsWith('.web.app') || host.endsWith('.firebaseapp.com'))) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  const isPublicAgentChat = req.path === '/api/agents/chat';
+
+  if (isPublicAgentChat) {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  } else if (origin && isAllowedOrigin(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  } else if (origin && req.path.startsWith('/api/') && req.method !== 'GET') {
+    res.status(403).json({ error: 'Origin not allowed.' });
+    return;
+  }
+
+  if (req.method === 'OPTIONS') {
+    res.sendStatus(204);
+    return;
+  }
+  next();
+});
 
 app.use(express.json({ limit: '16mb' }));
 
@@ -90,6 +133,22 @@ const voiceChatLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Voice chat rate limit reached. Please slow down.' },
+});
+
+const agentGenerateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'تم تجاوز الحد المسموح لتوليد الوكلاء. يرجى الانتظار دقيقة.' },
+});
+
+const agentChatLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 25,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'تم إرسال رسائل كثيرة للوكيل. يرجى الانتظار قليلاً.' },
 });
 
 app.use('/api/', generalApiLimiter);
@@ -191,6 +250,24 @@ const voiceChatRequestSchema = z.object({
     )
     .max(20)
     .optional(),
+});
+
+const generateAgentSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  description: z.string().trim().min(5).max(2000),
+  tone: z.string().trim().min(2).max(60),
+  enableSearch: z.boolean().default(false),
+});
+
+const agentChatMessageSchema = z.object({
+  role: z.enum(['user', 'assistant']),
+  content: z.string().min(1).max(20_000),
+});
+
+const agentChatSchema = z.object({
+  systemInstruction: z.string().min(5).max(15_000),
+  enableSearch: z.boolean().default(false),
+  messages: z.array(agentChatMessageSchema).min(1).max(50),
 });
 
 // Public health & provider status routes
@@ -354,6 +431,58 @@ app.post('/api/snap-solve', generalApiLimiter, optionalAuth, async (req: Authent
   } catch (err) {
     const formatted = formatApiErrorMessage(err);
     recordServerError('chat', formatted.message, { provider: 'gemini', statusCode: formatted.status });
+    res.status(formatted.status).json({ error: formatted.message });
+  }
+});
+
+// AI Agent Builder: Synthesize custom agent system instruction using Gemini (authenticated only)
+app.post('/api/agents/generate', agentGenerateLimiter, optionalAuth, async (req: AuthenticatedRequest, res: Response) => {
+  if (!req.user) {
+    res.status(401).json({ error: 'يجب تسجيل الدخول أولاً لاستخدام صانع الوكلاء.' });
+    return;
+  }
+  if (runtimeSettings.maintenanceMode && !req.user.isAdmin) {
+    res.status(503).json({ error: 'صانع الوكلاء في وضع الصيانة مؤقتاً.' });
+    return;
+  }
+
+  const parsed = generateAgentSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'بيانات غير صالحة لإنشاء الوكيل.', details: parsed.error.issues[0]?.message });
+    return;
+  }
+
+  try {
+    const instruction = await generateAgentSystemInstruction(parsed.data);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ systemInstruction: instruction });
+  } catch (err) {
+    const formatted = formatApiErrorMessage(err);
+    recordServerError('agent_gen', formatted.message, { provider: 'gemini', statusCode: formatted.status });
+    res.status(formatted.status).json({ error: formatted.message });
+  }
+});
+
+// Live Public Agent Chat (usable anonymously by website visitors / embedded iframes)
+app.post('/api/agents/chat', agentChatLimiter, async (req: Request, res: Response) => {
+  if (runtimeSettings.maintenanceMode) {
+    res.status(503).json({ error: 'خدمة الوكلاء الذكية في وضع الصيانة مؤقتاً.' });
+    return;
+  }
+
+  const parsed = agentChatSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'طلب محادثة غير صالح.', details: parsed.error.issues[0]?.message });
+    return;
+  }
+
+  try {
+    const result = await chatWithAgent(parsed.data);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(result);
+  } catch (err) {
+    const formatted = formatApiErrorMessage(err);
+    recordServerError('agent_chat', formatted.message, { provider: 'gemini', statusCode: formatted.status });
     res.status(formatted.status).json({ error: formatted.message });
   }
 });

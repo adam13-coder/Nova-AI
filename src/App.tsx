@@ -3,16 +3,19 @@ import { onAuthStateChanged, type User } from 'firebase/auth';
 import { WifiOff } from 'lucide-react';
 import { AccountModal } from './components/AccountModal';
 import { AdminView } from './components/AdminView';
+import { AgentBuilderView } from './components/AgentBuilderView';
 import { AuthModal } from './components/AuthModal';
 import { ChatView } from './components/ChatView';
+import { ContactAdminModal } from './components/ContactAdminModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HomeView } from './components/HomeView';
 import { ImageStudioView } from './components/ImageStudioView';
 import { InstallModal } from './components/InstallModal';
+import { PublicAgentView } from './components/PublicAgentView';
 import { TopNav } from './components/TopNav';
 import { useOnlineStatus, usePWAInstall } from './hooks/usePWAInstall';
 import { auth, getAuthHeader, testFirestoreConnection } from './lib/firebase';
-import { ensureUserProfile } from './lib/firestoreStore';
+import { ensureUserProfile, trackUniqueVisitorSession } from './lib/firestoreStore';
 import { UI_COPY } from './lib/i18n';
 import type {
   AppView,
@@ -21,15 +24,38 @@ import type {
   UILanguage,
 } from './types/nova';
 
+function getInitialRoute(): { view: AppView; agentId: string | null; isEmbed: boolean } {
+  if (typeof window === 'undefined') return { view: 'chat', agentId: null, isEmbed: false };
+  const pathname = window.location.pathname;
+  const params = new URLSearchParams(window.location.search);
+  const isEmbed = params.get('embed') === 'true' || params.get('embed') === '1';
+
+  // Support /agent/:agentId or ?agentId=...
+  const agentPathMatch = pathname.match(/^\/agent\/([^/]+)/);
+  if (agentPathMatch) {
+    return { view: 'agent', agentId: decodeURIComponent(agentPathMatch[1]), isEmbed };
+  }
+  const agentQueryId = params.get('agentId');
+  if (agentQueryId) {
+    return { view: 'agent', agentId: agentQueryId, isEmbed };
+  }
+
+  if (pathname === '/agent-builder' || pathname === '/agent-builder/') {
+    return { view: 'builder', agentId: null, isEmbed };
+  }
+
+  const requested = params.get('view');
+  if (requested === 'home' || requested === 'studio' || requested === 'admin' || requested === 'builder') {
+    return { view: requested, agentId: null, isEmbed };
+  }
+  return { view: 'chat', agentId: null, isEmbed };
+}
+
 export default function App() {
-  const [activeView, setActiveView] = useState<AppView>(() => {
-    const params = new URLSearchParams(window.location.search);
-    const requested = params.get('view');
-    if (requested === 'home' || requested === 'studio' || requested === 'admin') {
-      return requested;
-    }
-    return 'chat';
-  });
+  const [route, setRoute] = useState(getInitialRoute);
+  const activeView = route.view;
+  const activeAgentId = route.agentId;
+  const isEmbed = route.isEmbed;
 
   const [lang, setLang] = useState<UILanguage>(() => {
     const saved = localStorage.getItem('nova_lang');
@@ -40,6 +66,7 @@ export default function App() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [contactAdminModalOpen, setContactAdminModalOpen] = useState(false);
   const [queuedPrompt, setQueuedPrompt] = useState<string | null>(null);
   const [cacheVersion, setCacheVersion] = useState(0);
 
@@ -54,6 +81,11 @@ export default function App() {
 
   const { isInstalled, isIOS, showGuide, setShowGuide, triggerInstall } = usePWAInstall();
   const isOnline = useOnlineStatus();
+
+  // Track unique visitor session on boot
+  useEffect(() => {
+    void trackUniqueVisitorSession();
+  }, []);
 
   // Persist language choice & document direction
   useEffect(() => {
@@ -105,11 +137,20 @@ export default function App() {
     return unsub;
   }, []);
 
+  // Keep route synced on browser back/forward navigation
+  useEffect(() => {
+    const onPopState = () => {
+      setRoute(getInitialRoute());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
   const handleToggleLang = () => setLang((prev) => (prev === 'en' ? 'ar' : 'en'));
 
   const handleStartPrompt = (promptText: string) => {
     setQueuedPrompt(promptText);
-    setActiveView('chat');
+    handleNavigate('chat');
   };
 
   const handleNavigate = (view: AppView) => {
@@ -117,8 +158,35 @@ export default function App() {
       setAuthModalOpen(true);
       return;
     }
-    setActiveView(view);
+    setRoute({ view, agentId: null, isEmbed: false });
+    const url = new URL(window.location.href);
+    url.pathname = '/';
+    if (view === 'chat') {
+      url.search = '';
+    } else {
+      url.search = `?view=${view}`;
+    }
+    window.history.pushState({}, '', url.toString());
   };
+
+  const handleOpenAgent = (agentId: string) => {
+    setRoute({ view: 'agent', agentId, isEmbed: false });
+    window.history.pushState({}, '', `/agent/${agentId}`);
+  };
+
+  // If viewing a public agent directly (or inside an iframe embed)
+  if (activeView === 'agent' && activeAgentId) {
+    return (
+      <ErrorBoundary>
+        <PublicAgentView
+          agentId={activeAgentId}
+          lang={lang}
+          isEmbed={isEmbed}
+          onBackToApp={() => handleNavigate('chat')}
+        />
+      </ErrorBoundary>
+    );
+  }
 
   return (
     <ErrorBoundary>
@@ -132,6 +200,7 @@ export default function App() {
           isAdmin={isAdmin}
           onOpenAuth={() => setAuthModalOpen(true)}
           onOpenAccount={() => setAccountModalOpen(true)}
+          onOpenContactAdmin={() => setContactAdminModalOpen(true)}
         />
 
         {!isOnline && (
@@ -166,6 +235,18 @@ export default function App() {
               queuedPrompt={queuedPrompt}
               onClearQueuedPrompt={() => setQueuedPrompt(null)}
               onRequestAuth={() => setAuthModalOpen(true)}
+              onNavigateToBuilder={() => handleNavigate('builder')}
+            />
+          )}
+
+          {activeView === 'builder' && (
+            <AgentBuilderView
+              lang={lang}
+              user={user}
+              isAdmin={isAdmin}
+              onRequestAuth={() => setAuthModalOpen(true)}
+              onOpenAgent={handleOpenAgent}
+              onOpenContactAdmin={() => setContactAdminModalOpen(true)}
             />
           )}
 
@@ -179,10 +260,32 @@ export default function App() {
           )}
 
           {activeView === 'admin' && (
-            <AdminView
-              lang={lang}
-              onSettingsUpdated={(next) => setSettings(next)}
-            />
+            isAdmin ? (
+              <AdminView
+                lang={lang}
+                onSettingsUpdated={(next) => setSettings(next)}
+              />
+            ) : (
+              <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="min-h-[calc(100vh-4rem)] bg-[#09090b] p-6 flex items-center justify-center">
+                <div className="max-w-md w-full bg-[#111114] border border-red-500/25 rounded-2xl p-6 text-center space-y-3">
+                  <h1 className="text-lg font-semibold text-white">
+                    {lang === 'ar' ? 'صلاحية الإدارة مطلوبة' : 'Administrator Access Required'}
+                  </h1>
+                  <p className="text-xs text-zinc-400">
+                    {lang === 'ar'
+                      ? 'هذه الصفحة مخصصة فقط لإدارة المنصة.'
+                      : 'This page is restricted to platform administrators.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setAuthModalOpen(true)}
+                    className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    {lang === 'ar' ? 'تسجيل الدخول بحساب المشرف' : 'Sign in as Admin'}
+                  </button>
+                </div>
+              </div>
+            )
           )}
         </div>
 
@@ -198,6 +301,13 @@ export default function App() {
           onClose={() => setAuthModalOpen(false)}
           lang={lang}
           onSignedIn={() => undefined}
+        />
+
+        <ContactAdminModal
+          open={contactAdminModalOpen}
+          onClose={() => setContactAdminModalOpen(false)}
+          user={user}
+          lang={lang}
         />
 
         {user && (

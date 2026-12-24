@@ -36,6 +36,13 @@
           "type": "string",
           "maxLength": 4000
         },
+        "isSubscribed": {
+          "type": "boolean"
+        },
+        "subscriptionExpiry": {
+          "type": "string",
+          "format": "date-time"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -207,6 +214,165 @@
         }
       },
       "required": ["defaultProvider", "defaultChatModel", "defaultImageModel", "maintenanceMode", "updatedAt"]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "User Vodafone Cash 250 EGP subscription record awaiting manual admin verification.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "senderPhone": {
+          "type": "string",
+          "minLength": 11,
+          "maxLength": 11,
+          "pattern": "^(010|011|012|015)[0-9]{8}$"
+        },
+        "receiptImage": {
+          "type": "string",
+          "maxLength": 900000
+        },
+        "amount": {
+          "type": "integer"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["EGP"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "pending", "rejected", "revoked"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "senderPhone", "amount", "currency", "status", "createdAt"]
+    },
+    "AIAgent": {
+      "title": "AIAgent",
+      "description": "Custom AI Agent definition created by an actively subscribed user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "tone": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "enableSearch": {
+          "type": "boolean"
+        },
+        "systemInstruction": {
+          "type": "string",
+          "maxLength": 16000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "name", "description", "tone", "enableSearch", "systemInstruction", "createdAt"]
+    },
+    "SupportMessage": {
+      "title": "SupportMessage",
+      "description": "Customer inquiry submitted via Contact Admin modal, readable and manageable only by admins.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "contactInfo": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "message": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 2000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["unread", "resolved"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "name", "contactInfo", "message", "status", "createdAt"]
+    },
+    "SiteStats": {
+      "title": "SiteStats",
+      "description": "Session-based unique visitor counter document.",
+      "type": "object",
+      "properties": {
+        "totalVisits": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["totalVisits", "updatedAt"]
     }
   },
   "firestore": {
@@ -225,6 +391,22 @@
     "/users/{userId}/imageHistory/{imageId}": {
       "schema": { "$ref": "#/entities/ImageHistoryRecord" },
       "description": "User-private image generation and editing metadata log."
+    },
+    "/subscriptions/{subscriptionId}": {
+      "schema": { "$ref": "#/entities/Subscription" },
+      "description": "Vodafone Cash subscription records for AI Agent Builder."
+    },
+    "/agents/{agentId}": {
+      "schema": { "$ref": "#/entities/AIAgent" },
+      "description": "Public custom AI agents readable by any website visitor and editable by subscribed owner or admin."
+    },
+    "/support_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SupportMessage" },
+      "description": "Contact Admin inquiries readable and resolvable strictly by admins."
+    },
+    "/analytics/{docId}": {
+      "schema": { "$ref": "#/entities/SiteStats" },
+      "description": "Site-wide unique session visitor counter (site_stats only)."
     },
     "/admins/{uid}": {
       "schema": "string",

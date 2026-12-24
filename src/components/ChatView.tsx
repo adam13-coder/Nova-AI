@@ -77,6 +77,7 @@ interface ChatViewProps {
   queuedPrompt: string | null;
   onClearQueuedPrompt: () => void;
   onRequestAuth: () => void;
+  onNavigateToBuilder?: () => void;
 }
 
 interface SpeechRecognitionAlternativeLike {
@@ -307,6 +308,7 @@ export function ChatView({
   queuedPrompt,
   onClearQueuedPrompt,
   onRequestAuth,
+  onNavigateToBuilder,
 }: ChatViewProps) {
   const copy = UI_COPY[lang];
   const isAr = lang === 'ar';
@@ -639,12 +641,7 @@ export function ChatView({
       setConversations((prev) => [newConv, ...prev]);
       setActiveId(convId);
       if (user) {
-        createCloudConversation(user.uid, {
-          id: convId,
-          title: titleSeed,
-          provider,
-          model,
-        }).catch(() => undefined);
+        createCloudConversation(user.uid, titleSeed, model).catch(() => undefined);
       }
     }
 
@@ -870,12 +867,7 @@ export function ChatView({
       setConversations((prev) => [newConv, ...prev]);
       setActiveId(convId);
       if (user) {
-        createCloudConversation(user.uid, {
-          id: convId,
-          title: titleSeed,
-          provider: 'gemini',
-          model: 'gemini-3.5-flash-lite',
-        }).catch(() => undefined);
+        createCloudConversation(user.uid, titleSeed, 'gemini-3.5-flash-lite').catch(() => undefined);
       }
     }
 
@@ -1259,6 +1251,18 @@ export function ChatView({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Create AI Agent Button */}
+            {onNavigateToBuilder && (
+              <button
+                type="button"
+                onClick={onNavigateToBuilder}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-violet-600 via-purple-600 to-emerald-600 hover:from-violet-500 hover:to-emerald-500 border border-violet-400/40 text-[11px] font-bold text-white shadow-[0_0_15px_-3px_rgba(139,92,246,0.5)] whitespace-nowrap shrink-0 transition-all cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
+                <span>{isAr ? 'اصنع وكيل الذكاء الاصطناعي' : 'Create AI Agent'}</span>
+              </button>
+            )}
+
             {/* Visible Memory Manager Badge in Chat Header */}
             <button
               type="button"
@@ -1307,6 +1311,31 @@ export function ChatView({
                       : 'Ask anything, write seamlessly in Arabic or English, or snap study pages to solve exercises instantly.'}
                   </p>
                 </div>
+
+                {/* AI Agent Builder Value Proposition Banner Card */}
+                {onNavigateToBuilder && (
+                  <div className="p-4 sm:p-5 rounded-2xl sm:rounded-3xl bg-gradient-to-r from-violet-950/40 via-purple-950/30 to-emerald-950/30 border border-violet-500/30 shadow-[0_0_30px_-10px_rgba(139,92,246,0.3)] flex flex-col sm:flex-row items-center justify-between gap-4 text-start">
+                    <div className="space-y-1">
+                      <div className="inline-flex items-center gap-1.5 text-xs font-bold text-violet-300">
+                        <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
+                        <span>{isAr ? 'اصنع وكيل الذكاء الاصطناعي لمشروعك وموقعك' : 'Create Custom AI Agent for Your Website'}</span>
+                      </div>
+                      <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed max-w-xl">
+                        {isAr
+                          ? 'أنشئ وكيل ذكاء اصطناعي مخصص لمشروعك أو موقعك الإلكتروني يرد على عملائك تلقائياً على مدار الساعة (24/7)، يفهم تفاصيل نشاطك التجاري، ويزيد مبيعاتك ويدعم عملاءك بدون أي تدخل منك.'
+                          : 'Create a custom 24/7 AI agent for your business or website that answers customer inquiries, understands your catalog, and automates support seamlessly.'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={onNavigateToBuilder}
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 via-purple-600 to-emerald-600 hover:from-violet-500 hover:to-emerald-500 text-xs font-bold text-white shadow-lg whitespace-nowrap shrink-0 cursor-pointer transition-all"
+                    >
+                      <span>{isAr ? 'ابدأ الآن (250 ج.م)' : 'Build Agent (250 EGP)'}</span>
+                      <Zap className="w-3.5 h-3.5 text-amber-300" />
+                    </button>
+                  </div>
+                )}
 
                 {/* 4 Clean Bento Grid Prompt Cards */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3.5">

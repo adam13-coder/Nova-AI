@@ -1,4 +1,4 @@
-import { Menu, User as UserIcon, X } from 'lucide-react';
+import { Menu, Sparkles, User as UserIcon, X } from 'lucide-react';
 import { useState } from 'react';
 import type { User } from 'firebase/auth';
 import { UI_COPY } from '../lib/i18n';
@@ -14,6 +14,7 @@ interface TopNavProps {
   isAdmin: boolean;
   onOpenAuth: () => void;
   onOpenAccount: () => void;
+  onOpenContactAdmin: () => void;
 }
 
 export function TopNav({
@@ -25,6 +26,7 @@ export function TopNav({
   isAdmin,
   onOpenAuth,
   onOpenAccount,
+  onOpenContactAdmin,
 }: TopNavProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const copy = UI_COPY[lang];
@@ -33,6 +35,7 @@ export function TopNav({
   const navItems: Array<{ id: AppView; label: string }> = [
     { id: 'home', label: copy.nav.home },
     { id: 'chat', label: copy.nav.chat },
+    { id: 'builder', label: isAr ? 'صانع الوكلاء' : 'AI Agents' },
     { id: 'studio', label: copy.nav.studio },
     ...(isAdmin ? [{ id: 'admin' as AppView, label: copy.nav.admin }] : []),
   ];
@@ -79,6 +82,13 @@ export function TopNav({
           ))}
           <button
             type="button"
+            onClick={onOpenContactAdmin}
+            className="whitespace-nowrap shrink-0 py-1.5 text-zinc-400 hover:text-white transition-colors cursor-pointer"
+          >
+            {isAr ? 'تواصل مع الإدارة' : 'Contact Admin'}
+          </button>
+          <button
+            type="button"
             onClick={onToggleLang}
             className="whitespace-nowrap shrink-0 py-1.5 text-zinc-400 hover:text-white transition-colors cursor-pointer"
           >
@@ -86,8 +96,18 @@ export function TopNav({
           </button>
         </nav>
 
-        {/* Zone 3: Prominent Sign In / Profile Avatar (always visible on mobile & desktop!) */}
+        {/* Zone 3: Prominent Create Agent Button & Sign In / Profile Avatar */}
         <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => handleNav('builder')}
+            className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-full bg-gradient-to-r from-violet-600 via-purple-600 to-emerald-600 hover:from-violet-500 hover:to-emerald-500 text-xs font-bold text-white shadow-[0_0_20px_-5px_rgba(139,92,246,0.6)] border border-violet-400/40 whitespace-nowrap shrink-0 transition-all cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
+            <span className="hidden sm:inline">{isAr ? 'اصنع وكيل الذكاء الاصطناعي' : 'Create AI Agent'}</span>
+            <span className="inline sm:hidden">{isAr ? 'الوكيل الذكي' : 'Agent'}</span>
+          </button>
+
           {user ? (
             <button
               type="button"
@@ -154,6 +174,16 @@ export function TopNav({
               {item.label}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => {
+              onOpenContactAdmin();
+              setMobileOpen(false);
+            }}
+            className="w-full text-start px-3.5 py-3 rounded-xl text-sm font-medium text-emerald-300 hover:text-emerald-200 hover:bg-white/[0.05] transition-colors cursor-pointer"
+          >
+            {isAr ? 'تواصل مع الإدارة' : 'Contact Admin'}
+          </button>
           <div className="pt-3 mt-2 border-t border-white/[0.08] flex items-center justify-between gap-3">
             <button
               type="button"
