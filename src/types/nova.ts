@@ -55,6 +55,17 @@ export interface ChatAttachment {
   previewUrl?: string;
 }
 
+export interface SnapSolveResult {
+  status: 'solved' | 'retake_needed';
+  retake_message?: string;
+  detected_question_label: string;
+  extracted_text: string;
+  instant_answer: string;
+  step_by_step: string[];
+  attempt_feedback?: string;
+  imagePreviewUrl?: string; // Ephemeral in-memory preview
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -65,6 +76,7 @@ export interface ChatMessage {
   createdAt: number;
   isError?: boolean;
   liked?: boolean;
+  snapSolve?: SnapSolveResult;
 }
 
 export interface UserMemoryItem {

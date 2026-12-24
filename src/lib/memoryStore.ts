@@ -185,7 +185,37 @@ export function extractMemoryFromMessage(message: string): Array<Omit<UserMemory
     }
   }
 
-  // 6) Profession / Student (AR & EN)
+  // 6) School Grade / Study Level / Education (AR & EN)
+  const arGradeMatch = text.match(/(?:أنا\s+في\s+الصف|انا\s+في\s+الصف|في\s+الصف|أدرس\s+في\s+الصف|في\s+سنة|أنا\s+في\s+المرحلة|أدرس\s+في|طالب\s+في)\s+([^.,!؟،؛\n]{2,45})/i);
+  const enGradeMatch = text.match(/(?:i\s*'?m\s+in\s+grade|i\s+am\s+in\s+grade|studying\s+in|in\s+my\s+(?:1st|2nd|3rd|4th)\s+year|student\s+at)\s+([A-Za-z0-9][A-Za-z0-9\s-]{1,40})/i);
+  if (arGradeMatch?.[1]) {
+    const grade = cleanCapture(arGradeMatch[1]);
+    if (grade.length >= 2) {
+      found.push({ category: 'profile', text: `المرحلة الدراسية: ${grade}` });
+    }
+  } else if (enGradeMatch?.[1]) {
+    const grade = cleanCapture(enGradeMatch[1]);
+    if (grade.length >= 2) {
+      found.push({ category: 'profile', text: `Student Grade/Year: ${grade}` });
+    }
+  }
+
+  // 7) Interests & Hobbies (AR & EN)
+  const arInterestMatch = text.match(/(?:أهتم\s+بـ?|اهتمامي\s+(?:هو|في)?|مهتم\s+بـ?|هوايتي\s+(?:هي|في)?|شغوف\s+بـ?|بحب\s+أتعلم|بحب\s+اتعلم)\s+([^.,!؟،؛\n]{3,65})/i);
+  const enInterestMatch = text.match(/(?:i\s*'?m\s+interested\s+in|my\s+interests?\s+(?:are|is)|my\s+hobby\s+is|passionate\s+about)\s+([^.,!?\n]{3,65})/i);
+  if (arInterestMatch?.[1]) {
+    const interest = cleanCapture(arInterestMatch[1]);
+    if (interest.length >= 3) {
+      found.push({ category: 'preference', text: `اهتمام المستخدم: ${interest}` });
+    }
+  } else if (enInterestMatch?.[1]) {
+    const interest = cleanCapture(enInterestMatch[1]);
+    if (interest.length >= 3) {
+      found.push({ category: 'preference', text: `User interest: ${interest}` });
+    }
+  }
+
+  // 8) Profession / Student (AR & EN)
   const arJobMatch = text.match(/(?:أعمل\s+كـ?|اعمل\s+كـ?|شغال|أنا\s+طالب|انا\s+طالب|أنا\s+مطور|انا\s+مطور|أنا\s+مبرمج|انا\s+مبرمج|أنا\s+مهندس|انا\s+مهندس|أنا\s+مصمم|انا\s+مصمم)\s*([^.,!؟،؛\n]{0,40})/i);
   if (arJobMatch) {
     const whole = cleanCapture(arJobMatch[0]);

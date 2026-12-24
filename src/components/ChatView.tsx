@@ -3,8 +3,8 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Highlight, themes } from 'prism-react-renderer';
 import {
-  AudioLines,
   Brain,
+  Camera,
   Check,
   Code2,
   Compass,
@@ -59,13 +59,14 @@ import type {
   Conversation,
   ProviderId,
   ProviderStatusInfo,
+  SnapSolveResult,
   UILanguage,
   UserMemoryItem,
 } from '../types/nova';
 import { AuroraBears } from './AuroraBears';
 import { MemoryModal } from './MemoryModal';
-import { VoiceRoomOverlay } from './VoiceRoomOverlay';
-import { unlockVoiceAudio } from '../lib/voiceAudio';
+import { SnapCameraModal } from './SnapCameraModal';
+import { SnapSolveCard } from './SnapSolveCard';
 
 interface ChatViewProps {
   lang: UILanguage;
@@ -338,8 +339,8 @@ export function ChatView({
   const [memoryModalOpen, setMemoryModalOpen] = useState(false);
   const [memoryToast, setMemoryToast] = useState<string | null>(null);
 
-  // Live Voice Room Overlay
-  const [voiceRoomOpen, setVoiceRoomOpen] = useState(false);
+  // Snap-to-Solve Camera Modal
+  const [snapCameraOpen, setSnapCameraOpen] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
@@ -851,6 +852,151 @@ export function ChatView({
     void sendMessageInternal(lastUserMsg.content, [], activeConv.id, priorMessages);
   };
 
+  const handleSnapSolveSubmit = async (captured: { imageBase64: string; mimeType: string }) => {
+    if (isStreaming) return;
+    const now = Date.now();
+    let convId = activeId;
+    const titleSeed = isAr ? 'حل تمرين دراسي 📸' : 'Snap-to-Solve 📸';
+
+    if (!convId) {
+      convId = generateId('conv');
+      const newConv: Conversation = {
+        id: convId,
+        title: titleSeed,
+        provider: 'gemini',
+        model: 'gemini-2.5-flash',
+        messageCount: 0,
+        messages: [],
+        createdAt: now,
+        updatedAt: now,
+      };
+      setConversations((prev) => [newConv, ...prev]);
+      setActiveId(convId);
+      if (user) {
+        createCloudConversation(user.uid, {
+          id: convId,
+          title: titleSeed,
+          provider: 'gemini',
+          model: 'gemini-2.5-flash',
+        }).catch(() => undefined);
+      }
+    }
+
+    const userMsg: ChatMessage = {
+      id: generateId('msg'),
+      role: 'user',
+      content: isAr ? '📸 حل هذه المسألة / الصفحة الدراسية فوراً' : '📸 Snap-to-Solve: Solve this exercise immediately',
+      attachmentNames: [isAr ? 'مسألة_دراسية.jpg' : 'study_problem.jpg'],
+      createdAt: now,
+    };
+
+    const assistantMsgId = generateId('msg');
+    const assistantMsg: ChatMessage = {
+      id: assistantMsgId,
+      role: 'assistant',
+      content: '',
+      provider: 'gemini',
+      model: 'gemini-2.5-flash',
+      createdAt: now + 1,
+    };
+
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === convId
+          ? {
+              ...c,
+              updatedAt: now,
+              messageCount: c.messageCount + 2,
+              messages: [...c.messages, userMsg, assistantMsg],
+            }
+          : c
+      )
+    );
+
+    setIsStreaming(true);
+
+    try {
+      const authHeaders = await getAuthHeader();
+      const res = await fetch('/api/snap-solve', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders,
+        },
+        body: JSON.stringify({
+          imageBase64: captured.imageBase64,
+          mimeType: captured.mimeType,
+          language: lang,
+          userMemory: memoryItems.map((m) => m.text),
+        }),
+      });
+
+      if (!res.ok) {
+        const errJson = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(errJson.error || `Snap-to-Solve failed (HTTP ${res.status})`);
+      }
+
+      const solveResult = (await res.json()) as SnapSolveResult;
+      solveResult.imagePreviewUrl = captured.imageBase64.startsWith('data:')
+        ? captured.imageBase64
+        : `data:${captured.mimeType};base64,${captured.imageBase64}`;
+
+      const summaryText =
+        solveResult.status === 'retake_needed'
+          ? (solveResult.retake_message || (isAr ? 'يرجى التقاط صورة أقرب للسؤال.' : 'Please retake a closer photo.'))
+          : `**${isAr ? 'الحل النهائي فوراً:' : 'Instant Final Answer:'}** ${solveResult.instant_answer}\n\n${solveResult.step_by_step.map((s, i) => `${i + 1}. ${s}`).join('\n')}`;
+
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === convId
+            ? {
+                ...c,
+                messages: c.messages.map((m) =>
+                  m.id === assistantMsgId
+                    ? {
+                        ...m,
+                        content: summaryText,
+                        snapSolve: solveResult,
+                      }
+                    : m
+                ),
+              }
+            : c
+        )
+      );
+
+      if (user) {
+        saveCloudMessage(user.uid, convId, userMsg).catch(() => undefined);
+        saveCloudMessage(user.uid, convId, {
+          ...assistantMsg,
+          content: summaryText,
+        }).catch(() => undefined);
+      }
+    } catch (err) {
+      const errorText = err instanceof Error ? err.message : 'Failed to solve homework photo.';
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === convId
+            ? {
+                ...c,
+                messages: c.messages.map((m) =>
+                  m.id === assistantMsgId
+                    ? {
+                        ...m,
+                        content: errorText,
+                        isError: true,
+                      }
+                    : m
+                ),
+              }
+            : c
+        )
+      );
+    } finally {
+      setIsStreaming(false);
+    }
+  };
+
   const handleToggleLike = (msgId: string) => {
     if (!activeId) return;
     setConversations((prev) =>
@@ -1116,20 +1262,6 @@ export function ChatView({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Glowing Live Voice Room Button in Chat Header */}
-            <button
-              type="button"
-              onClick={() => {
-                unlockVoiceAudio();
-                setVoiceRoomOpen(true);
-              }}
-              aria-label={isAr ? 'الغرفة الصوتية الحية' : 'Live Voice Room'}
-              className="nova-voice-btn inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full bg-gradient-to-r from-sky-500 via-indigo-500 to-purple-600 hover:from-sky-400 hover:to-purple-500 border border-white/20 text-[11px] font-semibold text-white whitespace-nowrap shrink-0 transition-all cursor-pointer"
-            >
-              <AudioLines className="w-3.5 h-3.5" />
-              <span>{isAr ? 'الغرفة الصوتية الحية' : 'Live Voice Room'}</span>
-            </button>
-
             {/* Visible Memory Manager Badge in Chat Header */}
             <button
               type="button"
@@ -1174,8 +1306,8 @@ export function ChatView({
                   </h1>
                   <p className="text-xs sm:text-sm text-[#6B7280] max-w-md mx-auto leading-relaxed">
                     {isAr
-                      ? 'اسأل أي سؤال، اكتب بالعربية أو الإنجليزية، أو افتح الغرفة الصوتية الحية للتحدث مباشرة.'
-                      : 'Ask anything, write seamlessly in Arabic or English, or open the Live Voice Room to talk hands-free.'}
+                      ? 'اسأل أي سؤال، اكتب بالعربية أو الإنجليزية، أو صوّر الواجبات والتمارين للحل الفوري.'
+                      : 'Ask anything, write seamlessly in Arabic or English, or snap study pages to solve exercises instantly.'}
                   </p>
                 </div>
 
@@ -1258,7 +1390,13 @@ export function ChatView({
                       )}
 
                       <div className="flex-1 min-w-0">
-                        {msg.content ? (
+                        {msg.snapSolve ? (
+                          <SnapSolveCard
+                            data={msg.snapSolve}
+                            lang={lang}
+                            onRetakeRequest={() => setSnapCameraOpen(true)}
+                          />
+                        ) : msg.content ? (
                           <MessageMarkdown content={msg.content} streaming={isActivelyStreaming} />
                         ) : (
                           <ThinkingSparkles isAr={isAr} />
@@ -1393,6 +1531,17 @@ export function ChatView({
                           e.target.value = '';
                         }}
                       />
+                      {/* Snap-to-Solve One-Tap Camera Button */}
+                      <button
+                        type="button"
+                        onClick={() => setSnapCameraOpen(true)}
+                        title={isAr ? 'تصوير الواجب والحل المباشر' : 'Snap-to-Solve Camera'}
+                        aria-label={isAr ? 'تصوير الواجب والحل المباشر' : 'Snap-to-Solve Camera'}
+                        className="p-2 rounded-full text-sky-400 hover:text-sky-300 hover:bg-sky-500/15 border border-sky-400/25 transition-all cursor-pointer shrink-0 shadow-[0_0_12px_-2px_rgba(56,189,248,0.5)] hover:scale-105 active:scale-95"
+                      >
+                        <Camera className="w-4 h-4" />
+                      </button>
+
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
@@ -1473,23 +1622,6 @@ export function ChatView({
                   </div>
                 </div>
               </div>
-
-              {/* Prominent Glowing Live Voice Room Button */}
-              <button
-                type="button"
-                onClick={() => {
-                  unlockVoiceAudio();
-                  setVoiceRoomOpen(true);
-                }}
-                aria-label={isAr ? 'الغرفة الصوتية الحية' : 'Live Voice Room'}
-                title={isAr ? 'الغرفة الصوتية الحية' : 'Live Voice Room'}
-                className="nova-voice-btn h-[54px] px-3.5 sm:px-4 rounded-full bg-gradient-to-br from-sky-500 via-indigo-500 to-purple-600 hover:from-sky-400 hover:to-purple-500 border border-white/20 text-white inline-flex items-center justify-center gap-2 transition-transform hover:scale-[1.03] active:scale-[0.98] cursor-pointer shrink-0"
-              >
-                <AudioLines className="w-5 h-5" />
-                <span className="hidden sm:inline text-xs font-semibold whitespace-nowrap">
-                  {isAr ? 'الغرفة الصوتية الحية' : 'Live Voice Room'}
-                </span>
-              </button>
             </div>
           </div>
         </div>
@@ -1517,15 +1649,13 @@ export function ChatView({
         }}
       />
 
-      {/* Full-Screen Live Voice Room Overlay */}
-      <VoiceRoomOverlay
-        open={voiceRoomOpen}
-        onClose={() => setVoiceRoomOpen(false)}
+      {/* Snap-to-Solve Interactive Camera Modal */}
+      <SnapCameraModal
+        open={snapCameraOpen}
+        onClose={() => setSnapCameraOpen(false)}
         lang={lang}
-        model={model}
-        memoryItems={memoryItems}
-        onUserUtterance={(spoken) => {
-          ingestMemoryFromText(spoken);
+        onCapture={(captured) => {
+          void handleSnapSolveSubmit(captured);
         }}
       />
     </div>

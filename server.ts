@@ -27,6 +27,7 @@ import {
   testGeminiConnection,
 } from './server/providers.ts';
 import { processVoiceChatPipeline } from './server/voicePipeline.ts';
+import { solveSnapHomework } from './server/snapSolve.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -113,6 +114,13 @@ const chatRequestSchema = z.object({
   userMemory: z.array(z.string().max(240)).max(25).optional(),
   voiceMode: z.boolean().optional(),
   messages: z.array(chatMessageSchema).min(1).max(60),
+});
+
+const snapSolveSchema = z.object({
+  imageBase64: z.string().min(1).max(MAX_IMAGE_BASE64_BYTES),
+  mimeType: z.string().min(1).max(80).default('image/jpeg'),
+  language: z.string().max(20).optional(),
+  userMemory: z.array(z.string().max(240)).max(25).optional(),
 });
 
 const generateImageSchema = z.object({
@@ -322,6 +330,30 @@ app.post('/api/voice-chat', voiceChatLimiter, optionalAuth, async (req: Authenti
   } catch (err) {
     const formatted = formatApiErrorMessage(err);
     recordServerError('tts', formatted.message, { provider: 'gemini', statusCode: formatted.status });
+    res.status(formatted.status).json({ error: formatted.message });
+  }
+});
+
+// Snap-to-Solve: Instant Homework & Study Page Camera Solver
+app.post('/api/snap-solve', generalApiLimiter, optionalAuth, async (req: AuthenticatedRequest, res: Response) => {
+  if (runtimeSettings.maintenanceMode && !req.user?.isAdmin) {
+    res.status(503).json({ error: 'NOVA Snap-to-Solve is temporarily in maintenance mode.' });
+    return;
+  }
+
+  const parsed = snapSolveSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid snap-solve request.', details: parsed.error.issues[0]?.message });
+    return;
+  }
+
+  try {
+    const result = await solveSnapHomework(parsed.data);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(result);
+  } catch (err) {
+    const formatted = formatApiErrorMessage(err);
+    recordServerError('chat', formatted.message, { provider: 'gemini', statusCode: formatted.status });
     res.status(formatted.status).json({ error: formatted.message });
   }
 });
