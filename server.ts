@@ -50,40 +50,13 @@ app.use(
   })
 );
 
-// Strict CORS allowlist (public CORS kept exclusively for /api/agents/chat iframe embeds)
-function isAllowedOrigin(origin: string | undefined): boolean {
-  if (!origin) return true;
-  if (process.env.APP_URL && origin === process.env.APP_URL) return true;
-  try {
-    const parsed = new URL(origin);
-    const host = parsed.hostname;
-    if (host === 'localhost' || host === '127.0.0.1') return true;
-    if (parsed.protocol === 'https:' && (host.endsWith('.run.app') || host.endsWith('.web.app') || host.endsWith('.firebaseapp.com'))) {
-      return true;
-    }
-    return false;
-  } catch {
-    return false;
-  }
-}
-
+// Allow all origins (mobile, desktop, in-app browsers, embedded iframes, and missing/null Origin headers)
 app.use((req, res, next) => {
   const origin = req.headers.origin;
-  const isPublicAgentChat = req.path === '/api/agents/chat';
-
-  if (isPublicAgentChat) {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-  } else if (origin && isAllowedOrigin(origin)) {
-    res.setHeader('Access-Control-Allow-Origin', origin);
-    res.setHeader('Vary', 'Origin');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  } else if (origin && req.path.startsWith('/api/') && req.method !== 'GET') {
-    res.status(403).json({ error: 'Origin not allowed.' });
-    return;
-  }
+  res.setHeader('Access-Control-Allow-Origin', origin && origin !== 'null' ? origin : '*');
+  res.setHeader('Vary', 'Origin');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
   if (req.method === 'OPTIONS') {
     res.sendStatus(204);
