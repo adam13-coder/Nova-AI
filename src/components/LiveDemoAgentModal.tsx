@@ -187,7 +187,8 @@ export function LiveDemoAgentModal({ open, onClose, onStartBuilder }: LiveDemoAg
                 </div>
               )}
               <div
-                className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed whitespace-pre-wrap ${
+                translate="no"
+                className={`notranslate max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed whitespace-pre-wrap ${
                   m.role === 'user'
                     ? 'bg-gradient-to-r from-violet-600 to-blue-600 text-white rounded-br-none'
                     : 'bg-[#171923] border border-white/10 text-zinc-200 rounded-bl-none'
@@ -215,11 +216,15 @@ export function LiveDemoAgentModal({ open, onClose, onStartBuilder }: LiveDemoAg
         <form onSubmit={handleSubmit} className="shrink-0 p-3 border-t border-white/[0.08] bg-[#0F1118]/90 flex items-center gap-2">
           <input
             type="text"
+            translate="no"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
             placeholder="جرّب اسأل: إيه المنيو؟ أو في توصيل للمعادي؟"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             disabled={typing}
-            className="flex-1 bg-[#1A1A24] border border-white/15 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 outline-none"
+            className="notranslate flex-1 bg-[#1A1A24] border border-white/15 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 outline-none"
           />
           <button
             type="submit"

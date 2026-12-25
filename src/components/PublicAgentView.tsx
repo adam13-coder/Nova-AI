@@ -211,7 +211,7 @@ export function PublicAgentView({
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#0B0D12] text-zinc-100 flex flex-col items-center justify-center p-4">
+      <div className="min-h-[100dvh] bg-[#0B0D12] text-zinc-100 flex flex-col items-center justify-center p-4">
         <Loader2 className="w-8 h-8 text-violet-400 animate-spin mb-3" />
         <span className="text-xs text-zinc-400">جاري تحميل وكيل الذكاء الاصطناعي...</span>
       </div>
@@ -222,7 +222,7 @@ export function PublicAgentView({
     return (
       <div
         dir={isAr ? 'rtl' : 'ltr'}
-        className="min-h-screen bg-[#0B0D12] text-zinc-100 flex flex-col items-center justify-center p-6 text-center space-y-4"
+        className="min-h-[100dvh] bg-[#0B0D12] text-zinc-100 flex flex-col items-center justify-center p-6 text-center space-y-4"
       >
         <div className="w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/30 flex items-center justify-center text-red-400">
           <Bot className="w-8 h-8" />
@@ -248,7 +248,7 @@ export function PublicAgentView({
     <div
       dir={isAr ? 'rtl' : 'ltr'}
       className={`bg-[#0B0D12] text-zinc-100 flex flex-col ${
-        isEmbed ? 'h-screen w-full overflow-hidden' : 'min-h-screen'
+        isEmbed ? 'h-[100dvh] w-full overflow-hidden' : 'min-h-[100dvh]'
       }`}
     >
       {/* Top Header */}
@@ -321,13 +321,14 @@ export function PublicAgentView({
             )}
 
             <div
-              className={`max-w-[85%] sm:max-w-[75%] rounded-2xl px-4 py-3 text-xs sm:text-sm leading-relaxed ${
+              translate="no"
+              className={`notranslate max-w-[85%] sm:max-w-[75%] rounded-2xl px-4 py-3 text-xs sm:text-sm leading-relaxed ${
                 m.role === 'user'
                   ? 'bg-gradient-to-r from-blue-600 via-violet-600 to-violet-500 text-white rounded-br-none shadow-md'
                   : 'bg-[#151722] border border-white/10 text-zinc-200 rounded-bl-none shadow-sm'
               }`}
             >
-              <div className="whitespace-pre-wrap">{m.content}</div>
+              <div translate="no" className="notranslate whitespace-pre-wrap">{m.content}</div>
 
               {/* Grounding web sources */}
               {m.sources && m.sources.length > 0 && (
@@ -413,11 +414,15 @@ export function PublicAgentView({
             <input
               type="text"
               required
+              translate="no"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
               placeholder={`اكتب رسالتك لـ ${agent.name}...`}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               disabled={isSending}
-              className="flex-1 bg-[#1A1A24] border border-white/15 focus:border-violet-500 rounded-xl px-4 py-3 text-xs sm:text-sm text-white placeholder-zinc-500 outline-none transition-colors"
+              className="notranslate flex-1 bg-[#1A1A24] border border-white/15 focus:border-violet-500 rounded-xl px-4 py-3 text-xs sm:text-sm text-white placeholder-zinc-500 outline-none transition-colors"
             />
             <button
               type="submit"

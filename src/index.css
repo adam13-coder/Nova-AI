@@ -18,6 +18,13 @@
     scroll-behavior: smooth;
   }
 
+  html, body, #root {
+    max-width: 100vw;
+    overflow-x: hidden;
+    overscroll-behavior-x: none;
+    touch-action: pan-y;
+  }
+
   h1, h2, h3, h4 {
     font-family: var(--font-display);
     text-wrap: balance;

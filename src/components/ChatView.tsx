@@ -1087,10 +1087,14 @@ export function ChatView({
             <Search className="w-3.5 h-3.5 text-[#6B7280] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
+              translate="no"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={copy.chat.searchPlaceholder}
-              className="w-full ps-8 pe-3 py-2 rounded-xl bg-white/[0.04] border border-white/[0.08] text-xs text-white placeholder-[#6B7280] focus:outline-none focus:border-indigo-400/55"
+              className="notranslate w-full ps-8 pe-3 py-2 rounded-xl bg-white/[0.04] border border-white/[0.08] text-xs text-white placeholder-[#6B7280] focus:outline-none focus:border-indigo-400/55"
             />
           </div>
         </div>
@@ -1122,6 +1126,10 @@ export function ChatView({
                   {renamingId === conv.id ? (
                     <input
                       type="text"
+                      translate="no"
+                      autoCorrect="off"
+                      autoCapitalize="off"
+                      spellCheck={false}
                       value={renameDraft}
                       onChange={(e) => setRenameDraft(e.target.value)}
                       onBlur={() => handleCommitRename(conv.id)}
@@ -1130,7 +1138,7 @@ export function ChatView({
                         if (e.key === 'Escape') setRenamingId(null);
                       }}
                       autoFocus
-                      className="flex-1 bg-[#0B0D12] border border-indigo-400/60 rounded-lg px-2 py-1 text-xs text-white focus:outline-none"
+                      className="notranslate flex-1 bg-[#0B0D12] border border-indigo-400/60 rounded-lg px-2 py-1 text-xs text-white focus:outline-none"
                     />
                   ) : (
                     <button
@@ -1402,7 +1410,8 @@ export function ChatView({
                     /* User Message: Sleek soft capsule */
                     <div
                       dir={rtl ? 'rtl' : 'ltr'}
-                      className="max-w-[90%] sm:max-w-[78%] rounded-3xl px-5 py-3 bg-gradient-to-br from-sky-500/20 via-indigo-500/20 to-purple-500/20 border border-white/[0.1] text-white shadow-[0_8px_28px_-14px_rgba(99,102,241,0.6)]"
+                      translate="no"
+                      className="notranslate max-w-[90%] sm:max-w-[78%] rounded-3xl px-5 py-3 bg-gradient-to-br from-sky-500/20 via-indigo-500/20 to-purple-500/20 border border-white/[0.1] text-white shadow-[0_8px_28px_-14px_rgba(99,102,241,0.6)]"
                     >
                       {msg.attachmentNames && msg.attachmentNames.length > 0 && (
                         <div className="flex flex-wrap gap-2 mb-2 text-[11px] text-sky-200/80">
@@ -1414,13 +1423,14 @@ export function ChatView({
                           ))}
                         </div>
                       )}
-                      <p className="text-[0.95rem] leading-relaxed whitespace-pre-wrap">{msg.content}</p>
+                      <p translate="no" className="notranslate text-[0.95rem] leading-relaxed whitespace-pre-wrap">{msg.content}</p>
                     </div>
                   ) : (
                     /* AI Response: Clean borderless editorial canvas */
                     <div
                       dir={rtl ? 'rtl' : 'ltr'}
-                      className={`w-full max-w-full ${
+                      translate="no"
+                      className={`notranslate w-full max-w-full ${
                         msg.isError
                           ? 'rounded-2xl px-4 py-3 bg-rose-500/10 border border-rose-500/25 text-rose-200 text-sm'
                           : 'flex items-start gap-3 sm:gap-3.5 py-1'
@@ -1549,6 +1559,10 @@ export function ChatView({
                   <textarea
                     ref={textareaRef}
                     rows={1}
+                    translate="no"
+                    autoCorrect="off"
+                    autoCapitalize="off"
+                    spellCheck={false}
                     value={input}
                     onFocus={() => setInputFocused(true)}
                     onBlur={() => setInputFocused(false)}
@@ -1561,7 +1575,7 @@ export function ChatView({
                     }}
                     placeholder={isAr ? 'اكتب رسالتك إلى NOVA...' : 'Message NOVA AI...'}
                     dir={hasArabicText(input) ? 'rtl' : isAr ? 'rtl' : 'ltr'}
-                    className="w-full bg-transparent text-sm sm:text-[0.95rem] text-white placeholder-[#6B7280] resize-none px-1.5 py-1 max-h-32 focus:outline-none leading-relaxed"
+                    className="notranslate w-full bg-transparent text-sm sm:text-[0.95rem] text-white placeholder-[#6B7280] resize-none px-1.5 py-1 max-h-32 focus:outline-none leading-relaxed"
                   />
 
                   <div className="flex items-center justify-between gap-2">
