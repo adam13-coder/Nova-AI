@@ -310,6 +310,10 @@
         "updatedAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "expiresAt": {
+          "type": "integer",
+          "description": "Agent expiration timestamp in epoch milliseconds synced to owner's 30-day subscriptionExpiry."
         }
       },
       "required": ["id", "ownerId", "name", "description", "tone", "enableSearch", "systemInstruction", "createdAt"]

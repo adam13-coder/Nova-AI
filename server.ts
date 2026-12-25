@@ -238,6 +238,7 @@ const agentChatMessageSchema = z.object({
 });
 
 const agentChatSchema = z.object({
+  agentId: z.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/).optional(),
   systemInstruction: z.string().min(5).max(15_000),
   enableSearch: z.boolean().default(false),
   messages: z.array(agentChatMessageSchema).min(1).max(50),
@@ -447,6 +448,39 @@ app.post('/api/agents/chat', agentChatLimiter, async (req: Request, res: Respons
   if (!parsed.success) {
     res.status(400).json({ error: 'طلب محادثة غير صالح.', details: parsed.error.issues[0]?.message });
     return;
+  }
+
+  // Enforce 30-day agent expiration lock against Firestore
+  if (parsed.data.agentId) {
+    try {
+      const projectId = process.env.FIREBASE_PROJECT_ID || 'gen-lang-client-0047071511';
+      const databaseId = process.env.FIRESTORE_DATABASE_ID || 'ai-studio-0d9f71b9-738f-4af1-bf1f-4d80c93e6829';
+      const docUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/agents/${encodeURIComponent(parsed.data.agentId)}`;
+      const docRes = await fetch(docUrl, { signal: AbortSignal.timeout(6000) });
+      if (docRes.ok) {
+        const docJson = (await docRes.json()) as {
+          fields?: {
+            expiresAt?: { integerValue?: string; doubleValue?: number; timestampValue?: string };
+          };
+        };
+        const rawExp = docJson.fields?.expiresAt;
+        let expiresAtMs: number | undefined;
+        if (rawExp?.integerValue) expiresAtMs = Number(rawExp.integerValue);
+        else if (typeof rawExp?.doubleValue === 'number') expiresAtMs = rawExp.doubleValue;
+        else if (rawExp?.timestampValue) expiresAtMs = Date.parse(rawExp.timestampValue);
+
+        if (typeof expiresAtMs === 'number' && Number.isFinite(expiresAtMs) && Date.now() > expiresAtMs) {
+          res.status(403).json({
+            error: 'يجب عليك تجديد الوكيل ليعمل',
+            expired: true,
+            expiresAt: expiresAtMs,
+          });
+          return;
+        }
+      }
+    } catch (expCheckErr) {
+      console.warn('[AgentChat] Expiration lookup skipped due to transient error:', expCheckErr);
+    }
   }
 
   try {

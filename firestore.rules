@@ -46,6 +46,11 @@ service cloud.firestore {
       );
     }
 
+    function validAgentExpiry(uid, data) {
+      let profile = get(/databases/$(database)/documents/users/$(uid)).data;
+      return !('expiresAt' in data) || !('subscriptionExpiry' in profile) || data.expiresAt <= profile.subscriptionExpiry.toMillis();
+    }
+
     // --- Validation Blueprints (no existing()/diff() inside!) ---
     function isValidUserProfile(data) {
       return data.keys().hasAll(['uid', 'displayName', 'preferredLanguage', 'role', 'createdAt', 'updatedAt'])
@@ -128,7 +133,7 @@ service cloud.firestore {
 
     function isValidAIAgent(data) {
       return data.keys().hasAll(['id', 'ownerId', 'name', 'description', 'tone', 'enableSearch', 'systemInstruction', 'createdAt'])
-        && data.keys().hasOnly(['id', 'ownerId', 'name', 'description', 'tone', 'enableSearch', 'systemInstruction', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'description', 'tone', 'enableSearch', 'systemInstruction', 'createdAt', 'updatedAt', 'expiresAt'])
         && isValidId(data.id)
         && isValidId(data.ownerId)
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
@@ -137,7 +142,8 @@ service cloud.firestore {
         && data.enableSearch is bool
         && data.systemInstruction is string && data.systemInstruction.size() <= 16000
         && data.createdAt is timestamp
-        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+        && (!('updatedAt' in data) || data.updatedAt is timestamp)
+        && (!('expiresAt' in data) || (data.expiresAt is int && data.expiresAt > 0));
     }
 
     function isValidSupportMessage(data) {
@@ -306,7 +312,7 @@ service cloud.firestore {
         && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && (isAdmin() || hasActiveSubscription(request.auth.uid));
+        && (isAdmin() || (hasActiveSubscription(request.auth.uid) && validAgentExpiry(request.auth.uid, incoming())));
       allow update: if isVerifiedUser()
         && isValidId(agentId)
         && isValidAIAgent(incoming())
@@ -314,8 +320,10 @@ service cloud.firestore {
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'tone', 'enableSearch', 'systemInstruction', 'updatedAt'])
-        && (isAdmin() || (existing().ownerId == request.auth.uid && hasActiveSubscription(request.auth.uid)));
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'tone', 'enableSearch', 'systemInstruction', 'expiresAt', 'updatedAt'])) ||
+          (existing().ownerId == request.auth.uid && hasActiveSubscription(request.auth.uid) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'tone', 'enableSearch', 'systemInstruction', 'updatedAt']))
+        );
       allow delete: if isVerifiedUser()
         && isValidId(agentId)
         && (existing().ownerId == request.auth.uid || isAdmin());

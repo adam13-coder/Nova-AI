@@ -12,15 +12,20 @@ import {
   Sparkles,
   Volume2,
   VolumeX,
+  Lock,
 } from 'lucide-react';
+import type { User } from 'firebase/auth';
 import { getAIAgentById } from '../lib/firestoreStore';
 import type { AIAgentRecord, UILanguage } from '../types/nova';
+import { AgentSubscriptionModal } from './AgentSubscriptionModal';
 import { BrandMark } from './BrandMark';
 
 interface PublicAgentViewProps {
   agentId: string;
   lang: UILanguage;
   isEmbed?: boolean;
+  user?: User | null;
+  onRequestAuth?: () => void;
   onBackToApp?: () => void;
 }
 
@@ -32,7 +37,14 @@ interface AgentMessage {
   timestamp: number;
 }
 
-export function PublicAgentView({ agentId, lang, isEmbed = false, onBackToApp }: PublicAgentViewProps) {
+export function PublicAgentView({
+  agentId,
+  lang,
+  isEmbed = false,
+  user = null,
+  onRequestAuth,
+  onBackToApp,
+}: PublicAgentViewProps) {
   const isAr = lang === 'ar';
   const [agent, setAgent] = useState<AIAgentRecord | null>(null);
   const [loading, setLoading] = useState(true);
@@ -43,6 +55,10 @@ export function PublicAgentView({ agentId, lang, isEmbed = false, onBackToApp }:
   const [isSending, setIsSending] = useState(false);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [serverExpired, setServerExpired] = useState(false);
+  const [renewModalOpen, setRenewModalOpen] = useState(false);
+
+  const isExpired = serverExpired || (typeof agent?.expiresAt === 'number' && Date.now() > agent.expiresAt);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -59,15 +75,19 @@ export function PublicAgentView({ agentId, lang, isEmbed = false, onBackToApp }:
           setNotFound(true);
         } else {
           setAgent(found);
-          // Initial greeting message from agent
-          setMessages([
-            {
-              id: 'init',
-              role: 'assistant',
-              content: `مرحباً بك! أنا الوكيل الذكي لـ "${found.name}". كيف يمكنني مساعدتك اليوم؟`,
-              timestamp: Date.now(),
-            },
-          ]);
+          if (typeof found.expiresAt === 'number' && Date.now() > found.expiresAt) {
+            setMessages([]);
+          } else {
+            // Initial greeting message from agent
+            setMessages([
+              {
+                id: 'init',
+                role: 'assistant',
+                content: `مرحباً بك! أنا الوكيل الذكي لـ "${found.name}". كيف يمكنني مساعدتك اليوم؟`,
+                timestamp: Date.now(),
+              },
+            ]);
+          }
         }
       } catch (err) {
         if (active) setNotFound(true);
@@ -91,6 +111,10 @@ export function PublicAgentView({ agentId, lang, isEmbed = false, onBackToApp }:
     if (e) e.preventDefault();
     const text = input.trim();
     if (!text || isSending || !agent) return;
+    if (isExpired) {
+      setRenewModalOpen(true);
+      return;
+    }
 
     const userMsg: AgentMessage = {
       id: `msg_${Date.now()}_u`,
@@ -114,6 +138,7 @@ export function PublicAgentView({ agentId, lang, isEmbed = false, onBackToApp }:
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          agentId: agent.id,
           systemInstruction: agent.systemInstruction,
           enableSearch: agent.enableSearch,
           messages: payloadMessages,
@@ -124,7 +149,13 @@ export function PublicAgentView({ agentId, lang, isEmbed = false, onBackToApp }:
         text?: string;
         sources?: Array<{ title: string; url: string }>;
         error?: string;
+        expired?: boolean;
       };
+
+      if (res.status === 403 && data.expired) {
+        setServerExpired(true);
+        throw new Error('يجب عليك تجديد الوكيل ليعمل');
+      }
 
       if (!res.ok || !data.text) {
         throw new Error(data.error || 'عذراً، حدث خطأ أثناء معالجة رد الوكيل.');
@@ -357,28 +388,77 @@ export function PublicAgentView({ agentId, lang, isEmbed = false, onBackToApp }:
         )}
       </div>
 
-      {/* Floating Input Bar */}
-      <div className="shrink-0 p-3 sm:p-4 bg-[#0E1017]/90 border-t border-white/[0.08] backdrop-blur-xl">
-        <form onSubmit={handleSend} className="max-w-4xl mx-auto flex items-center gap-2">
-          <input
-            type="text"
-            required
-            placeholder={`اكتب رسالتك لـ ${agent.name}...`}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            disabled={isSending}
-            className="flex-1 bg-[#1A1A24] border border-white/15 focus:border-violet-500 rounded-xl px-4 py-3 text-xs sm:text-sm text-white placeholder-zinc-500 outline-none transition-colors"
-          />
-          <button
-            type="submit"
-            disabled={isSending || !input.trim()}
-            className="p-3 rounded-xl bg-gradient-to-r from-blue-600 via-violet-600 to-violet-500 hover:from-blue-500 hover:to-violet-400 text-white disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer shadow-md shrink-0"
-            aria-label="إرسال"
-          >
-            {isSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-          </button>
-        </form>
+      {/* Floating Input Bar or 30-Day Expiration Lock */}
+      {isExpired ? (
+        <div className="shrink-0 p-4 sm:p-6 bg-[#0E1017]/95 border-t border-amber-500/30 backdrop-blur-xl">
+          <div className="max-w-lg mx-auto p-5 rounded-2xl bg-gradient-to-br from-amber-950/40 via-[#13131A] to-[#0D0D12] border border-amber-500/40 text-center space-y-4 shadow-2xl">
+            <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center mx-auto text-amber-300">
+              <Lock className="w-6 h-6" />
+            </div>
+            <p className="text-base sm:text-lg font-bold text-white">
+              يجب عليك تجديد الوكيل ليعمل
+            </p>
+            <button
+              type="button"
+              onClick={() => setRenewModalOpen(true)}
+              className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-violet-600 via-purple-600 to-emerald-600 hover:from-violet-500 hover:to-emerald-500 text-white font-bold text-sm shadow-[0_0_25px_-5px_rgba(139,92,246,0.6)] transition-all cursor-pointer"
+            >
+              تجديد الاشتراك الآن (250 جنيه / شهرياً)
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="shrink-0 p-3 sm:p-4 bg-[#0E1017]/90 border-t border-white/[0.08] backdrop-blur-xl">
+          <form onSubmit={handleSend} className="max-w-4xl mx-auto flex items-center gap-2">
+            <input
+              type="text"
+              required
+              placeholder={`اكتب رسالتك لـ ${agent.name}...`}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              disabled={isSending}
+              className="flex-1 bg-[#1A1A24] border border-white/15 focus:border-violet-500 rounded-xl px-4 py-3 text-xs sm:text-sm text-white placeholder-zinc-500 outline-none transition-colors"
+            />
+            <button
+              type="submit"
+              disabled={isSending || !input.trim()}
+              className="p-3 rounded-xl bg-gradient-to-r from-blue-600 via-violet-600 to-violet-500 hover:from-blue-500 hover:to-violet-400 text-white disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer shadow-md shrink-0"
+              aria-label="إرسال"
+            >
+              {isSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+            </button>
+          </form>
+        </div>
+      )}
+
+      <div className="shrink-0 px-4 py-2.5 bg-[#090B10] border-t border-white/[0.06] flex items-center justify-center">
+        <a
+          href="/agent-builder"
+          target={isEmbed ? '_blank' : undefined}
+          rel={isEmbed ? 'noreferrer' : undefined}
+          onClick={(e) => {
+            if (!isEmbed && onBackToApp) {
+              e.preventDefault();
+              window.location.href = '/agent-builder';
+            }
+          }}
+          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/[0.04] hover:bg-violet-600/20 border border-white/10 hover:border-violet-400/40 text-[11px] font-semibold text-zinc-300 hover:text-white transition-all cursor-pointer"
+        >
+          <span>⚡ مدعوم بواسطة Nova AI — اصنع وكيلك الخاص الآن</span>
+        </a>
       </div>
+
+      <AgentSubscriptionModal
+        open={renewModalOpen}
+        onClose={() => setRenewModalOpen(false)}
+        user={user}
+        onRequestAuth={onRequestAuth || (() => undefined)}
+        onSubscribed={() => {
+          setServerExpired(false);
+          setRenewModalOpen(false);
+          window.location.reload();
+        }}
+      />
     </div>
   );
 }

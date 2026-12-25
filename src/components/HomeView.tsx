@@ -1,4 +1,4 @@
-import { ArrowRight, Check, Download, Image as ImageIcon, Layers, MessageSquare, Shield } from 'lucide-react';
+import { ArrowRight, Check, Download, Image as ImageIcon, Layers, MessageSquare, Play, Sparkles } from 'lucide-react';
 import { UI_COPY } from '../lib/i18n';
 import type { AppView, ProviderStatusInfo, UILanguage } from '../types/nova';
 
@@ -8,6 +8,7 @@ interface HomeViewProps {
   onInstallClick: () => void;
   onNavigate: (view: AppView) => void;
   onStartPrompt: (prompt: string) => void;
+  onOpenDemo: () => void;
   providers: ProviderStatusInfo[];
 }
 
@@ -30,6 +31,7 @@ export function HomeView({
   onInstallClick,
   onNavigate,
   onStartPrompt,
+  onOpenDemo,
   providers,
 }: HomeViewProps) {
   const copy = UI_COPY[lang];
@@ -96,14 +98,33 @@ export function HomeView({
                 </button>
               </div>
 
+              {/* AI Agent Builder & Free Live Demo Buttons */}
+              <div className="mt-4 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('builder')}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 via-purple-600 to-emerald-600 hover:from-violet-500 hover:to-emerald-500 border border-violet-400/40 text-xs sm:text-sm font-bold text-white shadow-[0_0_20px_-5px_rgba(139,92,246,0.55)] transition-all cursor-pointer whitespace-nowrap shrink-0 min-h-[42px]"
+                >
+                  <Sparkles className="w-4 h-4 text-amber-300" />
+                  <span>{isAr ? 'اصنع وكيل الذكاء الاصطناعي' : 'Create AI Agent'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onOpenDemo}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white/[0.06] hover:bg-emerald-500/15 border border-emerald-400/30 hover:border-emerald-400/60 text-xs sm:text-sm font-semibold text-emerald-200 hover:text-emerald-100 transition-all cursor-pointer whitespace-nowrap shrink-0 min-h-[42px]"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>{isAr ? 'جرّب الوكيل مجاناً' : 'Try Agent Free'}</span>
+                </button>
+              </div>
+
             <div className="mt-8 pt-6 border-t border-white/[0.08] flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
               <span>Google Gemini</span>
               <span aria-hidden="true">·</span>
               <span>{isAr ? 'عربي RTL وإنجليزي' : 'Arabic RTL & English'}</span>
               <span aria-hidden="true">·</span>
               <span>{isAr ? 'تطبيق PWA قابل للتثبيت' : 'Installable PWA'}</span>
-              <span aria-hidden="true">·</span>
-              <span>Adam Mohamed Ibrahim</span>
             </div>
           </div>
 
@@ -285,36 +306,6 @@ export function HomeView({
           </div>
         </div>
       </section>
-
-      {/* Founder & Identity Footer Section */}
-      <footer className="border-t border-white/[0.08] bg-[#0c0c0f]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14 grid lg:grid-cols-12 gap-8 items-start">
-          <div className="lg:col-span-8 space-y-3">
-            <div className="flex items-center gap-2 text-xs text-zinc-400">
-              <Shield className="w-4 h-4 text-violet-400" />
-              <span>{copy.home.founderTitle}</span>
-            </div>
-            <p className="text-lg sm:text-xl font-medium text-white leading-relaxed max-w-2xl">
-              “{copy.home.founderQuote}”
-            </p>
-            <p className="text-xs text-zinc-500 leading-relaxed max-w-2xl">
-              {copy.home.founderNote}
-            </p>
-          </div>
-          <div className="lg:col-span-4 lg:text-end text-xs text-zinc-500 space-y-2">
-            <p className="text-zinc-300 font-medium">NOVA AI</p>
-            <p>{isAr ? 'تطوير وتصميم آدم محمد إبراهيم' : 'Designed & founded by Adam Mohamed Ibrahim'}</p>
-            <button
-              type="button"
-              onClick={onInstallClick}
-              disabled={isInstalled}
-              className="text-violet-300 hover:text-violet-200 transition-colors cursor-pointer disabled:text-zinc-500 disabled:cursor-default"
-            >
-              {isInstalled ? copy.hero.installedLabel : copy.hero.installBtn}
-            </button>
-          </div>
-        </div>
-      </footer>
     </div>
   );
 }

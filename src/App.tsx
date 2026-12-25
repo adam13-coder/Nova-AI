@@ -11,6 +11,8 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { HomeView } from './components/HomeView';
 import { ImageStudioView } from './components/ImageStudioView';
 import { InstallModal } from './components/InstallModal';
+import { LiveDemoAgentModal } from './components/LiveDemoAgentModal';
+import { PrivacyTermsModal } from './components/PrivacyTermsModal';
 import { PublicAgentView } from './components/PublicAgentView';
 import { TopNav } from './components/TopNav';
 import { useOnlineStatus, usePWAInstall } from './hooks/usePWAInstall';
@@ -67,6 +69,8 @@ export default function App() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [contactAdminModalOpen, setContactAdminModalOpen] = useState(false);
+  const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
+  const [demoModalOpen, setDemoModalOpen] = useState(false);
   const [queuedPrompt, setQueuedPrompt] = useState<string | null>(null);
   const [cacheVersion, setCacheVersion] = useState(0);
 
@@ -182,7 +186,15 @@ export default function App() {
           agentId={activeAgentId}
           lang={lang}
           isEmbed={isEmbed}
+          user={user}
+          onRequestAuth={() => setAuthModalOpen(true)}
           onBackToApp={() => handleNavigate('chat')}
+        />
+        <AuthModal
+          open={authModalOpen}
+          onClose={() => setAuthModalOpen(false)}
+          lang={lang}
+          onSignedIn={() => undefined}
         />
       </ErrorBoundary>
     );
@@ -221,6 +233,7 @@ export default function App() {
               onInstallClick={() => void triggerInstall()}
               onNavigate={handleNavigate}
               onStartPrompt={handleStartPrompt}
+              onOpenDemo={() => setDemoModalOpen(true)}
               providers={providers}
             />
           )}
@@ -289,6 +302,31 @@ export default function App() {
           )}
         </div>
 
+        <footer
+          dir={lang === 'ar' ? 'rtl' : 'ltr'}
+          className="shrink-0 border-t border-white/[0.08] bg-[#090B10] px-4 sm:px-6 py-4 text-xs text-zinc-400"
+        >
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-center sm:justify-between gap-3">
+            <span className="text-zinc-500">© {new Date().getFullYear()} Nova AI</span>
+            <div className="flex flex-wrap items-center justify-center gap-5">
+              <button
+                type="button"
+                onClick={() => setPrivacyModalOpen(true)}
+                className="hover:text-white transition-colors cursor-pointer"
+              >
+                {lang === 'ar' ? 'سياسة الخصوصية وشروط الاستخدام' : 'Privacy & Terms'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setContactAdminModalOpen(true)}
+                className="hover:text-emerald-300 transition-colors cursor-pointer"
+              >
+                {lang === 'ar' ? 'تواصل مع الإدارة' : 'Contact Admin'}
+              </button>
+            </div>
+          </div>
+        </footer>
+
         <InstallModal
           open={showGuide}
           onClose={() => setShowGuide(false)}
@@ -308,6 +346,17 @@ export default function App() {
           onClose={() => setContactAdminModalOpen(false)}
           user={user}
           lang={lang}
+        />
+
+        <PrivacyTermsModal
+          open={privacyModalOpen}
+          onClose={() => setPrivacyModalOpen(false)}
+        />
+
+        <LiveDemoAgentModal
+          open={demoModalOpen}
+          onClose={() => setDemoModalOpen(false)}
+          onStartBuilder={() => handleNavigate('builder')}
         />
 
         {user && (

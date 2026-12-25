@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LiveDemoAgentModal } from './LiveDemoAgentModal';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Highlight, themes } from 'prism-react-renderer';
@@ -339,6 +340,7 @@ export function ChatView({
   // Smart Persistent User Memory
   const [memoryItems, setMemoryItems] = useState<UserMemoryItem[]>(() => loadLocalMemory());
   const [memoryModalOpen, setMemoryModalOpen] = useState(false);
+  const [demoAgentOpen, setDemoAgentOpen] = useState(false);
   const [memoryToast, setMemoryToast] = useState<string | null>(null);
 
   // Snap-to-Solve Camera Modal
@@ -1233,7 +1235,7 @@ export function ChatView({
       {/* Main Chat Canvas */}
       <main className="relative z-10 flex-1 flex flex-col min-w-0">
         {/* Minimal Glass Toolbar */}
-        <div className="h-12 px-3 sm:px-5 border-b border-white/[0.08] bg-[#0B0D12]/65 backdrop-blur-xl flex items-center justify-between gap-2 shrink-0">
+        <div className="min-h-12 py-1.5 px-3 sm:px-5 border-b border-white/[0.08] bg-[#0B0D12]/65 backdrop-blur-xl flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
@@ -1250,7 +1252,7 @@ export function ChatView({
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Create AI Agent Button */}
             {onNavigateToBuilder && (
               <button
@@ -1262,6 +1264,15 @@ export function ChatView({
                 <span>{isAr ? 'اصنع وكيل الذكاء الاصطناعي' : 'Create AI Agent'}</span>
               </button>
             )}
+
+            {/* Live Demo Agent Button */}
+            <button
+              type="button"
+              onClick={() => setDemoAgentOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.06] hover:bg-emerald-500/15 border border-emerald-400/35 hover:border-emerald-400/60 text-[11px] font-semibold text-emerald-200 hover:text-emerald-100 whitespace-nowrap shrink-0 transition-all cursor-pointer"
+            >
+              <span>{isAr ? 'جرّب الوكيل مجاناً' : 'Try Agent Free'}</span>
+            </button>
 
             {/* Visible Memory Manager Badge in Chat Header */}
             <button
@@ -1326,14 +1337,23 @@ export function ChatView({
                           : 'Create a custom 24/7 AI agent for your business or website that answers customer inquiries, understands your catalog, and automates support seamlessly.'}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={onNavigateToBuilder}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 via-purple-600 to-emerald-600 hover:from-violet-500 hover:to-emerald-500 text-xs font-bold text-white shadow-lg whitespace-nowrap shrink-0 cursor-pointer transition-all"
-                    >
-                      <span>{isAr ? 'ابدأ الآن (250 ج.م)' : 'Build Agent (250 EGP)'}</span>
-                      <Zap className="w-3.5 h-3.5 text-amber-300" />
-                    </button>
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0 w-full sm:w-auto">
+                      <button
+                        type="button"
+                        onClick={onNavigateToBuilder}
+                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 via-purple-600 to-emerald-600 hover:from-violet-500 hover:to-emerald-500 text-xs font-bold text-white shadow-lg whitespace-nowrap shrink-0 cursor-pointer transition-all"
+                      >
+                        <span>{isAr ? 'ابدأ الآن (250 ج.م)' : 'Build Agent (250 EGP)'}</span>
+                        <Zap className="w-3.5 h-3.5 text-amber-300" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDemoAgentOpen(true)}
+                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white/[0.06] hover:bg-emerald-500/15 border border-white/15 hover:border-emerald-400/40 text-xs font-semibold text-zinc-100 hover:text-emerald-200 whitespace-nowrap shrink-0 cursor-pointer transition-all"
+                      >
+                        <span>{isAr ? 'جرّب مثال حي للوكيل (مجاناً)' : 'Try Live Demo (Free)'}</span>
+                      </button>
+                    </div>
                   </div>
                 )}
 
@@ -1683,6 +1703,13 @@ export function ChatView({
         onCapture={(captured) => {
           void handleSnapSolveSubmit(captured);
         }}
+      />
+
+      {/* Live Demo AI Agent Preview Modal */}
+      <LiveDemoAgentModal
+        open={demoAgentOpen}
+        onClose={() => setDemoAgentOpen(false)}
+        onStartBuilder={() => onNavigateToBuilder?.()}
       />
     </div>
   );

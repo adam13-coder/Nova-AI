@@ -468,6 +468,14 @@ export async function activateVodafoneSubscription(params: {
   }
 }
 
+function parseOptionalMillis(val: unknown): number | undefined {
+  if (typeof val === 'number' && Number.isFinite(val) && val > 0) return val;
+  if (val && typeof val === 'object' && 'toMillis' in val && typeof (val as Timestamp).toMillis === 'function') {
+    return (val as Timestamp).toMillis();
+  }
+  return undefined;
+}
+
 export async function loadUserAgents(ownerId: string): Promise<AIAgentRecord[]> {
   const safeOwnerId = sanitizeDocId(ownerId);
   const path = 'agents';
@@ -491,6 +499,7 @@ export async function loadUserAgents(ownerId: string): Promise<AIAgentRecord[]> 
         systemInstruction: data.systemInstruction,
         createdAt: toMillis(data.createdAt),
         updatedAt: toMillis(data.updatedAt),
+        expiresAt: parseOptionalMillis(data.expiresAt),
       };
     });
   } catch (error) {
@@ -515,6 +524,7 @@ export async function loadAllAgentsForAdmin(): Promise<AIAgentRecord[]> {
         systemInstruction: data.systemInstruction,
         createdAt: toMillis(data.createdAt),
         updatedAt: toMillis(data.updatedAt),
+        expiresAt: parseOptionalMillis(data.expiresAt),
       };
     });
   } catch (error) {
@@ -539,6 +549,7 @@ export async function getAIAgentById(agentId: string): Promise<AIAgentRecord | n
       systemInstruction: data.systemInstruction,
       createdAt: toMillis(data.createdAt),
       updatedAt: toMillis(data.updatedAt),
+      expiresAt: parseOptionalMillis(data.expiresAt),
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
@@ -553,6 +564,7 @@ export async function saveAIAgent(agent: {
   tone: string;
   enableSearch: boolean;
   systemInstruction: string;
+  expiresAt?: number;
 }): Promise<void> {
   const safeId = sanitizeDocId(agent.id);
   const safeOwnerId = sanitizeDocId(agent.ownerId);
@@ -562,7 +574,7 @@ export async function saveAIAgent(agent: {
     const docRef = doc(db, 'agents', safeId);
     const existing = await getDoc(docRef);
 
-    const payload = {
+    const payload: Record<string, unknown> = {
       id: safeId,
       ownerId: safeOwnerId,
       name: agent.name.trim().slice(0, 100),
@@ -573,6 +585,10 @@ export async function saveAIAgent(agent: {
       createdAt: existing.exists() ? (existing.data().createdAt || serverTimestamp()) : serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
+
+    if (typeof agent.expiresAt === 'number' && Number.isFinite(agent.expiresAt) && agent.expiresAt > 0) {
+      payload.expiresAt = Math.floor(agent.expiresAt);
+    }
 
     await setDoc(docRef, payload);
   } catch (error) {
@@ -676,10 +692,29 @@ export async function updateSubscriptionStatus(
       isSubscribed: status === 'active',
       updatedAt: serverTimestamp(),
     };
+    const newExpiryMs = Date.now() + 30 * 24 * 60 * 60 * 1000;
     if (status === 'active') {
-      userUpdatePayload.subscriptionExpiry = Timestamp.fromMillis(Date.now() + 30 * 24 * 60 * 60 * 1000);
+      userUpdatePayload.subscriptionExpiry = Timestamp.fromMillis(newExpiryMs);
     }
     await updateDoc(doc(db, 'users', safeUid), userUpdatePayload);
+
+    // Sync expiresAt (+30 days) on ALL existing agents owned by this user immediately on renewal
+    if (status === 'active') {
+      try {
+        const agentsQuery = query(collection(db, 'agents'), where('ownerId', '==', safeUid));
+        const agentsSnap = await getDocs(agentsQuery);
+        await Promise.all(
+          agentsSnap.docs.map((agentDoc) =>
+            updateDoc(doc(db, 'agents', agentDoc.id), {
+              expiresAt: newExpiryMs,
+              updatedAt: serverTimestamp(),
+            })
+          )
+        );
+      } catch (agentSyncError) {
+        console.warn('Failed to sync expiresAt on user agents:', agentSyncError);
+      }
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `subscriptions/${safeSubId}`);
   }

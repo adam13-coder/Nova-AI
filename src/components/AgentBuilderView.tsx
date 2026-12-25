@@ -27,6 +27,7 @@ import {
 } from '../lib/firestoreStore';
 import type { AIAgentRecord, SubscriptionRecord, UILanguage } from '../types/nova';
 import { AgentSubscriptionModal } from './AgentSubscriptionModal';
+import { LiveDemoAgentModal } from './LiveDemoAgentModal';
 
 interface AgentBuilderViewProps {
   lang: UILanguage;
@@ -51,6 +52,7 @@ export function AgentBuilderView({ lang, user, isAdmin = false, onRequestAuth, o
   const [latestSub, setLatestSub] = useState<SubscriptionRecord | null>(null);
   const [checkingStatus, setCheckingStatus] = useState(false);
   const [subModalOpen, setSubModalOpen] = useState(false);
+  const [demoModalOpen, setDemoModalOpen] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState('');
 
@@ -190,14 +192,19 @@ export function AgentBuilderView({ lang, user, isAdmin = false, onRequestAuth, o
 
     try {
       // Re-verify active subscription & expiry before saving
+      let agentExpiresAt: number | undefined;
       if (!isAdmin) {
         const subCheck = await getUserSubscriptionStatus(user.uid);
         if (!subCheck.isSubscribed) {
           setIsSubscribed(false);
           setExpiryDate(subCheck.expiryDate);
-          setFormError('انتهت صلاحية اشتراكك أو لم يتم تفعيله بعد. يرجى تجديد الاشتراك للمتابعة.');
+          setFormError('يجب عليك تجديد الوكيل ليعمل');
           return;
         }
+        agentExpiresAt = subCheck.expiryDate?.getTime();
+      } else {
+        const adminSub = await getUserSubscriptionStatus(user.uid);
+        agentExpiresAt = adminSub.expiryDate?.getTime() || (Date.now() + 30 * 24 * 60 * 60 * 1000);
       }
 
       const agentId = `ag_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
@@ -209,6 +216,7 @@ export function AgentBuilderView({ lang, user, isAdmin = false, onRequestAuth, o
         tone,
         enableSearch,
         systemInstruction: systemInstruction.trim(),
+        expiresAt: agentExpiresAt,
       });
 
       const newAgent: AIAgentRecord = {
@@ -220,6 +228,7 @@ export function AgentBuilderView({ lang, user, isAdmin = false, onRequestAuth, o
         enableSearch,
         systemInstruction: systemInstruction.trim(),
         createdAt: Date.now(),
+        expiresAt: agentExpiresAt,
       };
 
       setActiveCreatedAgent(newAgent);
@@ -288,14 +297,23 @@ export function AgentBuilderView({ lang, user, isAdmin = false, onRequestAuth, o
           </div>
 
           {!canAccessBuilder && !isPendingReview && (
-            <button
-              type="button"
-              onClick={() => setSubModalOpen(true)}
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-violet-600 to-emerald-600 hover:from-violet-500 hover:to-emerald-500 text-white font-bold text-sm shadow-[0_0_20px_-5px_rgba(139,92,246,0.6)] shrink-0 transition-all cursor-pointer"
-            >
-              <Sparkles className="w-4 h-4 text-amber-300" />
-              <span>تفعيل الاشتراك (250 ج.م)</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSubModalOpen(true)}
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-violet-600 to-emerald-600 hover:from-violet-500 hover:to-emerald-500 text-white font-bold text-sm shadow-[0_0_20px_-5px_rgba(139,92,246,0.6)] shrink-0 transition-all cursor-pointer"
+              >
+                <Sparkles className="w-4 h-4 text-amber-300" />
+                <span>تفعيل الاشتراك (250 ج.م)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDemoModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl bg-white/[0.06] hover:bg-emerald-500/15 border border-white/15 hover:border-emerald-400/40 text-xs font-semibold text-zinc-100 hover:text-emerald-200 transition-all cursor-pointer"
+              >
+                <span>جرّب مثال حي للوكيل (مجاناً)</span>
+              </button>
+            </div>
           )}
         </div>
 
@@ -349,7 +367,7 @@ export function AgentBuilderView({ lang, user, isAdmin = false, onRequestAuth, o
             </div>
             <h2 className="text-xl sm:text-2xl font-bold text-white">
               {expiryDate && expiryDate.getTime() < Date.now()
-                ? 'انتهت صلاحية اشتراكك الشهري'
+                ? 'يجب عليك تجديد الوكيل ليعمل'
                 : 'الاشتراك مطلوب للوصول لصانع الوكلاء'}
             </h2>
             <p className="text-sm text-zinc-300 max-w-lg mx-auto leading-relaxed">
@@ -363,7 +381,19 @@ export function AgentBuilderView({ lang, user, isAdmin = false, onRequestAuth, o
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-violet-600 via-purple-600 to-emerald-600 hover:from-violet-500 hover:to-emerald-500 text-white font-bold text-sm shadow-[0_0_30px_-5px_rgba(139,92,246,0.7)] transition-all cursor-pointer"
               >
                 <Zap className="w-4 h-4 text-amber-300" />
-                <span>تفعيل الاشتراك عبر فودافون كاش (01012121893)</span>
+                <span>
+                  {expiryDate && expiryDate.getTime() < Date.now()
+                    ? 'تجديد الاشتراك الآن (250 جنيه / شهرياً)'
+                    : 'تفعيل الاشتراك عبر فودافون كاش (01012121893)'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setDemoModalOpen(true)}
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-200 font-semibold text-xs transition-colors cursor-pointer"
+              >
+                <span>جرّب مثال حي للوكيل (مجاناً)</span>
               </button>
 
               <button
@@ -633,10 +663,14 @@ export function AgentBuilderView({ lang, user, isAdmin = false, onRequestAuth, o
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    {userAgents.map((ag) => (
+                    {userAgents.map((ag) => {
+                      const isAgentExpired = typeof ag.expiresAt === 'number' && Date.now() > ag.expiresAt;
+                      return (
                       <div
                         key={ag.id}
-                        className="p-3.5 rounded-xl bg-black/40 border border-white/10 hover:border-violet-500/30 transition-all space-y-2.5"
+                        className={`p-3.5 rounded-xl bg-black/40 border transition-all space-y-2.5 ${
+                          isAgentExpired ? 'border-amber-500/40' : 'border-white/10 hover:border-violet-500/30'
+                        }`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-bold text-white truncate max-w-[150px]">{ag.name}</span>
@@ -670,33 +704,47 @@ export function AgentBuilderView({ lang, user, isAdmin = false, onRequestAuth, o
                         </div>
                         <p className="text-[11px] text-zinc-400 line-clamp-2">{ag.description}</p>
 
-                        <div className="flex items-center gap-1.5 pt-1 border-t border-white/5">
-                          <button
-                            type="button"
-                            onClick={() => onOpenAgent(ag.id)}
-                            className="flex-1 py-1 px-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-[11px] font-medium transition-colors cursor-pointer text-center"
-                          >
-                            محادثة الوكيل
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleCopyLink(getAgentUrl(ag.id))}
-                            className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-300 text-[11px] transition-colors cursor-pointer"
-                            title="نسخ الرابط العام"
-                          >
-                            <Copy className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleCopyEmbed(getAgentEmbedCode(ag.id))}
-                            className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-300 text-[11px] transition-colors cursor-pointer"
-                            title="نسخ كود الـ iframe"
-                          >
-                            <Code className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                        {isAgentExpired ? (
+                          <div className="p-2.5 rounded-lg bg-amber-950/40 border border-amber-500/40 text-center space-y-2">
+                            <p className="text-xs font-bold text-amber-200">يجب عليك تجديد الوكيل ليعمل</p>
+                            <button
+                              type="button"
+                              onClick={() => setSubModalOpen(true)}
+                              className="w-full py-1.5 px-2.5 rounded-lg bg-gradient-to-r from-violet-600 to-emerald-600 hover:from-violet-500 hover:to-emerald-500 text-white text-[11px] font-bold transition-all cursor-pointer"
+                            >
+                              تجديد الاشتراك الآن (250 جنيه / شهرياً)
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5 pt-1 border-t border-white/5">
+                            <button
+                              type="button"
+                              onClick={() => onOpenAgent(ag.id)}
+                              className="flex-1 py-1 px-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-[11px] font-medium transition-colors cursor-pointer text-center"
+                            >
+                              محادثة الوكيل
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyLink(getAgentUrl(ag.id))}
+                              className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-300 text-[11px] transition-colors cursor-pointer"
+                              title="نسخ الرابط العام"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyEmbed(getAgentEmbedCode(ag.id))}
+                              className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-300 text-[11px] transition-colors cursor-pointer"
+                              title="نسخ كود الـ iframe"
+                            >
+                              <Code className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -718,6 +766,11 @@ export function AgentBuilderView({ lang, user, isAdmin = false, onRequestAuth, o
           setIsSubscribed(true);
           void refreshAgents();
         }}
+      />
+      <LiveDemoAgentModal
+        open={demoModalOpen}
+        onClose={() => setDemoModalOpen(false)}
+        onStartBuilder={() => setSubModalOpen(true)}
       />
     </div>
   );

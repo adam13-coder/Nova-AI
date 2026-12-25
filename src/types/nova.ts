@@ -147,6 +147,7 @@ export interface AIAgentRecord {
   systemInstruction: string;
   createdAt: unknown;
   updatedAt?: unknown;
+  expiresAt?: number;
 }
 
 export interface ServerErrorLog {
